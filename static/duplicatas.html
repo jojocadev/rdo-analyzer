@@ -114,6 +114,23 @@
                 </select>
             </div>
             <div class="field">
+                <label for="fRdoCorrigido">RDO corrigido</label>
+                <select id="fRdoCorrigido">
+                    <option value="ocultar">Ocultar corrigidos</option>
+                    <option value="">Mostrar todos</option>
+                    <option value="somente">Só os corrigidos</option>
+                    <option value="reapareceu">Corrigidos que voltaram a aparecer</option>
+                </select>
+            </div>
+            <div class="field">
+                <label for="fConcluida">Auditoria</label>
+                <select id="fConcluida">
+                    <option value="">Mostrar todos</option>
+                    <option value="somente">Só as concluídas</option>
+                    <option value="ocultar">Ocultar concluídas</option>
+                </select>
+            </div>
+            <div class="field">
                 <label for="fMinImagens">Mínimo de imagens</label>
                 <select id="fMinImagens">
                     <option value="0">Qualquer</option>
@@ -225,6 +242,7 @@
                         <th class="blk-para" colspan="2">Escola B · INEP 2</th>
                         <th class="blk-fp"   rowspan="2">Falso positivo</th>
                         <th class="blk-mf"   rowspan="2">Mãe/filho</th>
+                        <th class="blk-rc"   rowspan="2">RDO corrigido</th>
                     </tr>
                     <tr class="cols">
                         <th style="min-width:190px;">Escola</th>
@@ -262,6 +280,33 @@
             <button class="btn" id="mtCancelar">Cancelar</button>
             <button class="btn btn-primary" id="mtConfirmar">
                 <i class="fa-solid fa-check"></i> Marcar
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- validação da sala técnica: RDO corrigido -->
+<div class="modal" id="modalCorrigido" hidden>
+    <div class="modal-box">
+        <h2><i class="fa-solid fa-clipboard-check"></i> RDO corrigido</h2>
+        <p class="modal-resumo" id="rcResumo">—</p>
+
+        <label for="rcCodigo">Validação Sala Técnica</label>
+        <select id="rcCodigo"></select>
+
+        <label for="rcInep">Qual escola foi corrigida (opcional)</label>
+        <select id="rcInep"></select>
+
+        <label for="rcObs">Obs.</label>
+        <textarea id="rcObs" rows="3"
+                  placeholder="O que foi ajustado no RDO?"></textarea>
+
+        <div class="modal-erro" id="rcErro" hidden></div>
+
+        <div class="modal-acoes">
+            <button class="btn" id="rcCancelar">Cancelar</button>
+            <button class="btn btn-primary" id="rcConfirmar">
+                <i class="fa-solid fa-check"></i> Marcar como corrigido
             </button>
         </div>
     </div>

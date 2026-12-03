@@ -523,3 +523,31 @@ td.cel-doc { min-width: 168px; }
 /* Linha de escola ja encaminhada para auditoria. */
 .pares tr.is-enc td { box-shadow: inset 3px 0 0 #9bb8d4; }
 .tag-enc { background: #e3edf7; color: #2b4c6e; border: 1px solid #bcd4ec; }
+
+/* Coluna RDO corrigido: a duplicata existiu e foi resolvida — nem erro do
+   sistema (falso positivo) nem duplicata legitima (mae/filho). */
+.pares th.blk-rc { background: #eaf6ee; color: #1f5c34; min-width: 110px; }
+.tg-rc .slider { background: #c4ddcd; }
+.tg-rc input:checked + .slider { background: #2f8a4f; }
+
+/* Marcado como corrigido e a mesma imagem voltou na varredura seguinte. */
+.alerta-voltou {
+    margin-top: .3rem; font-size: .66rem; line-height: 1.25;
+    color: #9a3412; font-weight: 600;
+}
+
+.tag-concl { background: #e8f3ec; color: #1f5c34; border: 1px solid #bcdcc8; }
+.tag-doc {
+    background: #f3f4f7; color: #3c4655; border: 1px solid #dde1e8;
+    max-width: 168px; overflow: hidden; text-overflow: ellipsis;
+    white-space: nowrap; text-decoration: none;
+}
+.tag-doc:hover { background: #e9ecf2; }
+
+/* Fechamento da montagem, na coluna de documentacao da auditoria. */
+.doc-fechar { margin-top: .35rem; width: 100%; }
+.doc-fechado {
+    margin-top: .35rem; font-size: .68rem; color: #1f5c34;
+    background: #e8f3ec; border: 1px solid #bcdcc8; border-radius: 6px;
+    padding: .25rem .4rem;
+}

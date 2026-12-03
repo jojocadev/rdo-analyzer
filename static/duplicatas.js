@@ -52,6 +52,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     await passo('geolocalização', retomarGeo);
     await passo('persistência', conferirPersistencia);
     await passo('motivos', carregarMotivos);
+    await passo('fechamentos', carregarFechamentos);
 });
 
 function ligarEventos() {
@@ -66,6 +67,29 @@ function ligarEventos() {
             : `/api/historico/${encodeURIComponent(runAtual)}/zip`;
     });
     if ($('btnGeo')) $('btnGeo').addEventListener('click', conferirCoordenadas);
+
+    if ($('rcCancelar')) {
+        $('rcCancelar').addEventListener('click', () => fecharModalCorrigido(null));
+        $('rcConfirmar').addEventListener('click', () => fecharModalCorrigido({
+            correcao_codigo: $('rcCodigo').value,
+            correcao_obs: $('rcObs').value.trim(),
+            correcao_inep: $('rcInep') ? ($('rcInep').value || null) : null,
+        }));
+        $('modalCorrigido').addEventListener('click', (e) => {
+            if (e.target === $('modalCorrigido')) fecharModalCorrigido(null);
+        });
+    }
+
+    if ($('fcCancelar')) {
+        $('fcCancelar').addEventListener('click', () => fecharModalFechamento(null));
+        $('fcConfirmar').addEventListener('click', () => fecharModalFechamento({
+            validacao_codigo: $('fcCodigo').value,
+            validacao_obs: $('fcObs').value.trim(),
+        }));
+        $('modalFechar').addEventListener('click', (e) => {
+            if (e.target === $('modalFechar')) fecharModalFechamento(null);
+        });
+    }
 
     if ($('mtCancelar')) {
         $('mtCancelar').addEventListener('click', () => fecharModalMotivo(null));
@@ -95,7 +119,7 @@ function ligarEventos() {
     // tudo, a página fica em "Carregando execução…" para sempre.
     ['fUf', 'fMunicipio', 'fFornecedor', 'fTipo', 'fFp',
      'fMinImagens', 'fFotos', 'fMesmoMunicipio', 'fGravidade', 'fEvidencia',
-     'fEncaminhado', 'fMaeFilho'].forEach((id) => {
+     'fEncaminhado', 'fMaeFilho', 'fRdoCorrigido', 'fConcluida'].forEach((id) => {
         const el = $(id);
         if (el) el.addEventListener('change', () => carregar(1));
     });
@@ -184,6 +208,8 @@ function filtrosAtuais() {
         evidencia: $('fEvidencia') ? $('fEvidencia').value : '',
         encaminhado: $('fEncaminhado') ? $('fEncaminhado').value : '',
         mae_filho: $('fMaeFilho') ? $('fMaeFilho').value : '',
+        rdo_corrigido: $('fRdoCorrigido') ? $('fRdoCorrigido').value : '',
+        auditoria_concluida: $('fConcluida') ? $('fConcluida').value : '',
     };
 }
 
@@ -196,7 +222,8 @@ function limparFiltros() {
     ['fBusca', 'fTexto'].forEach((id) => ($(id).value = ''));
     // volta ao padrao: material de escritorio repetido nao e achado
     if ($('fEvidencia')) $('fEvidencia').value = 'com_foto';
-    ['fEncaminhado', 'fMaeFilho', 'fUf', 'fMunicipio', 'fFornecedor', 'fTipo',
+    if ($('fRdoCorrigido')) $('fRdoCorrigido').value = 'ocultar';
+    ['fEncaminhado', 'fMaeFilho', 'fConcluida', 'fUf', 'fMunicipio', 'fFornecedor', 'fTipo',
      'fMesmoMunicipio', 'fGravidade'].forEach((id) => {
         const el = $(id);
         if (el) el.value = '';
@@ -214,7 +241,7 @@ async function carregar(pagina) {
     if (!runAtual) return;
     paginaAtual = pagina || 1;
 
-    $('tbody').innerHTML = `<tr><td colspan="${EH_AUDITORIA ? 6 : 9}" class="empty">
+    $('tbody').innerHTML = `<tr><td colspan="${EH_AUDITORIA ? 6 : 10}" class="empty">
         <i class="fa-solid fa-spinner spinner"></i> Carregando…</td></tr>`;
 
     try {
@@ -355,7 +382,8 @@ function renderTabela(d) {
             <td class="cel-para">${celPdfs(p.pdfs_b, p.escola_b.inep)}</td>
             ${EH_AUDITORIA ? `<td class="cel-doc">${celDocumentos(p)}</td>`
                             : `<td>${celToggle(p)}</td>
-                               <td>${celMaeFilho(p)}</td>`}
+                               <td>${celMaeFilho(p)}</td>
+                               <td>${celCorrigido(p)}</td>`}
         </tr>`).join('');
 
     $('tbody').querySelectorAll('.tg-fp').forEach((el) =>
@@ -364,6 +392,10 @@ function renderTabela(d) {
 
     $('tbody').querySelectorAll('.tg-maefilho').forEach((el) =>
         el.addEventListener('change', (e) => marcarMaeFilho(
+            e.target.dataset.par, e.target.checked, e.target)));
+
+    $('tbody').querySelectorAll('.tg-corrigido').forEach((el) =>
+        el.addEventListener('change', (e) => marcarCorrigido(
             e.target.dataset.par, e.target.checked, e.target)));
 
     $('tbody').querySelectorAll('.chk-envio').forEach((el) =>
@@ -539,6 +571,24 @@ function rotuloClasses(classes) {
     return `${nomes.slice(0, -1).join(', ')} e ${nomes[nomes.length - 1]}`;
 }
 
+/**
+ * Documentos que a auditoria anexou, vistos do painel de duplicatas.
+ *
+ * Quem tria deixa de precisar abrir a outra tela para saber se aquele caso já
+ * tem parecer — e qual.
+ */
+function listaDocumentos(p) {
+    const docs = p.documentos || [];
+    if (!docs.length) return '';
+    return docs.slice(0, 3).map((d) => `
+        <a class="tag tag-doc" target="_blank"
+           title="Anexado em ${dataBR(d.criado_em)} para o INEP ${d.inep}"
+           href="/api/auditoria/documento?path=${encodeURIComponent(d.arquivo_path)}">
+            <i class="fa-solid fa-paperclip"></i> ${d.arquivo_nome}
+        </a>`).join('')
+        + (docs.length > 3 ? `<span class="tag tag-doc">+${docs.length - 3}</span>` : '');
+}
+
 function celEvidencias(p) {
     return `
         <div class="img-count">${num(p.qtd_imagens)} image${p.qtd_imagens > 1 ? 'ns' : 'm'} igua${p.qtd_imagens > 1 ? 'is' : 'l'}</div>
@@ -558,7 +608,11 @@ function celEvidencias(p) {
             ${p.ja_encaminhado
                 ? '<span class="tag tag-enc" title="Uma destas escolas já foi encaminhada para auditoria"><i class="fa-solid fa-clipboard-check"></i> já em auditoria</span>'
                 : ''}
+            ${p.auditoria_concluida
+                ? `<span class="tag tag-concl" title="A auditoria fechou a montagem${p.fechamento && p.fechamento.validacao_codigo ? ' — ' + rotuloValidacao(p.fechamento.validacao_codigo) : ''}"><i class="fa-solid fa-lock"></i> auditoria concluída</span>`
+                : ''}
         </div>
+        <div class="img-tags">${listaDocumentos(p)}</div>
         <div class="img-tags">
             ${p.fora_do_raio
                 ? `<span class="tag tag-geo" title="${num(p.fora_do_raio)} de ${num(p.com_coordenada)} fotos com coordenada foram tiradas a mais de 50 m do centro da escola (máx. ${p.distancia_max_m} m)"><i class="fa-solid fa-location-crosshairs"></i> ${num(p.fora_do_raio)} foto(s) fora do raio</span>`
@@ -624,8 +678,77 @@ function celDocumentos(p) {
                            onchange="enviarDocumento(this, ${e.inep}, '${p.par_id}')"
                            accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg,.zip">
                 </label>
+                ${botaoFechar(e, p, docs)}
             </div>`;
         }).join('') + '</div>';
+}
+
+/**
+ * Botão de fechar a montagem, por escola.
+ *
+ * Só aparece com documento anexado: fechar sem parecer deixaria a decisão sem
+ * lastro, e o servidor recusaria de qualquer forma.
+ */
+function botaoFechar(escola, p, docs) {
+    const f = (fechamentosPorInep || {})[String(escola.inep)];
+    if (f) {
+        const val = f.validacao_codigo ? rotuloValidacao(f.validacao_codigo) : '';
+        return `<div class="doc-fechado" title="${[val, f.validacao_obs].filter(Boolean).join(' — ')}">
+                    <i class="fa-solid fa-lock"></i> fechada em ${dataBR(f.fechado_em)}
+                </div>`;
+    }
+    if (!docs.length) return '';
+    return `<button class="btn btn-sm doc-fechar"
+                    onclick="abrirModalFechamento(${escola.inep}, '${p.par_id}')">
+                <i class="fa-solid fa-lock"></i> Fechar montagem
+            </button>`;
+}
+
+let fechamentosPorInep = {};
+let resolverFechamento = null;
+
+async function carregarFechamentos() {
+    if (!EH_AUDITORIA || !runAtual) return;
+    try {
+        const d = await (await fetch(
+            `/api/auditoria/${encodeURIComponent(runAtual)}/fechamentos`)).json();
+        fechamentosPorInep = {};
+        (d.fechamentos || []).forEach((f) => {
+            fechamentosPorInep[String(f.inep)] = f;
+        });
+    } catch (e) { fechamentosPorInep = {}; }
+}
+
+function abrirModalFechamento(inep, parId) {
+    $('fcResumo').textContent = `INEP ${inep} — encerrar a montagem desta escola`;
+    $('fcObs').value = '';
+    $('fcErro').hidden = true;
+    $('modalFechar').hidden = false;
+    setTimeout(() => $('fcCodigo').focus(), 50);
+    new Promise((r) => { resolverFechamento = r; }).then(async (resp) => {
+        if (!resp) return;
+        try {
+            const r = await fetch(
+                `/api/auditoria/${encodeURIComponent(runAtual)}/fechar`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ inep, par_id: parId, ...resp }),
+            });
+            const d = await r.json();
+            if (!r.ok) throw new Error(d.error || 'falha ao fechar');
+            if (d.aviso) avisarErro(d.aviso);
+            else avisar(`Montagem do INEP ${inep} fechada.`);
+            await carregarFechamentos();
+            carregar(paginaAtual);
+        } catch (e) {
+            avisarErro('Não foi possível fechar: ' + e.message);
+        }
+    });
+}
+
+function fecharModalFechamento(resposta) {
+    $('modalFechar').hidden = true;
+    if (resolverFechamento) { resolverFechamento(resposta); resolverFechamento = null; }
 }
 
 function celToggle(p) {
@@ -656,20 +779,55 @@ function celMaeFilho(p) {
 }
 
 let MOTIVOS = [];
+let VALIDACOES = [];
+let VALIDACOES_FECHAMENTO = [];
 
 function rotuloMotivo(codigo) {
     const m = MOTIVOS.find((x) => x.codigo === codigo);
     return m ? m.rotulo : codigo;
 }
 
+function rotuloValidacao(codigo) {
+    const v = VALIDACOES.find((x) => x.codigo === codigo);
+    return v ? v.rotulo : codigo;
+}
+
 async function carregarMotivos() {
     try {
         const d = await (await fetch('/api/painel/motivos')).json();
         MOTIVOS = d.motivos || [];
-        const sel = $('mtCodigo');
-        if (sel) sel.innerHTML = MOTIVOS.map(
+        VALIDACOES = d.validacoes || [];
+        VALIDACOES_FECHAMENTO = d.validacoes_fechamento || VALIDACOES;
+        const opcoes = (lista) => lista.map(
             (m) => `<option value="${m.codigo}">${m.rotulo}</option>`).join('');
+        // Cada página tem só os seus campos; preencher o que existir.
+        [['mtCodigo', MOTIVOS], ['rcCodigo', VALIDACOES],
+         ['fcCodigo', VALIDACOES_FECHAMENTO]].forEach(([id, lista]) => {
+            const sel = $(id);
+            if (sel) sel.innerHTML = opcoes(lista);
+        });
     } catch (e) { /* a tela segue utilizável; o motivo vira texto livre */ }
+}
+
+/**
+ * Coluna "RDO corrigido".
+ *
+ * Estado próprio, ao lado de falso positivo e mãe/filho: a duplicata existiu e
+ * foi resolvida — não é erro do sistema nem duplicata legítima.
+ */
+function celCorrigido(p) {
+    const val = p.correcao_codigo ? rotuloValidacao(p.correcao_codigo) : '';
+    const nota = [val, p.correcao_obs].filter(Boolean).join(' — ');
+    return `
+        <label class="tg tg-rc" title="${nota || 'Marcar o RDO como corrigido'}">
+            <input type="checkbox" class="tg-corrigido" data-par="${p.par_id}" ${p.rdo_corrigido ? 'checked' : ''}>
+            <span class="slider"></span>
+            <span class="txt">${p.rdo_corrigido ? 'Sim' : 'Não'}</span>
+        </label>
+        ${nota ? `<div class="motivo-nota" title="${nota}">${nota}</div>` : ''}
+        ${p.reapareceu_em
+            ? `<div class="alerta-voltou" title="Marcado como corrigido, mas a mesma imagem apareceu de novo na varredura de ${dataBR(p.reapareceu_em)}"><i class="fa-solid fa-triangle-exclamation"></i> voltou a aparecer</div>`
+            : ''}`;
 }
 
 function renderPager(d) {
@@ -758,6 +916,72 @@ async function marcarMaeFilho(parId, valor, input) {
     } finally {
         input.disabled = false;
     }
+}
+
+/**
+ * Marca o RDO como corrigido, com a validação da sala técnica.
+ *
+ * Ao ligar, pergunta; ao desligar, não — desfazer não deve explicação. Mesmo
+ * padrão do falso positivo, e os dois continuam independentes: marcar um não
+ * mexe no outro.
+ */
+async function marcarCorrigido(parId, valor, input) {
+    const txt = input.parentElement.querySelector('.txt');
+
+    let extra = {};
+    if (valor) {
+        const resposta = await pedirValidacao(parId);
+        if (resposta === null) { input.checked = false; return; }
+        extra = resposta;
+    }
+
+    input.disabled = true;
+    try {
+        const r = await fetch(`/api/painel/${encodeURIComponent(runAtual)}/falso-positivo`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ par_id: parId, rdo_corrigido: valor, ...extra }),
+        });
+        const d = await r.json();
+        if (!r.ok) throw new Error(d.error || 'falha ao salvar');
+        if (d.gravado_no_banco === false) avisarErro(d.aviso);
+
+        txt.textContent = valor ? 'Sim' : 'Não';
+        // Com "Ocultar corrigidos" ativo (o padrão), a linha sai da lista.
+        setTimeout(() => carregar(paginaAtual), 350);
+    } catch (e) {
+        input.checked = !valor;
+        avisarErro('Não foi possível salvar: ' + e.message);
+    } finally {
+        input.disabled = false;
+    }
+}
+
+let resolverValidacao = null;
+
+/** Promessa com {correcao_codigo, correcao_obs, correcao_inep} ou null. */
+function pedirValidacao(parId) {
+    const p = dadosSelecionados.get(parId) || {};
+    $('rcResumo').textContent = p.escola_a
+        ? `${p.escola_a.inep} × ${p.escola_b.inep} · ${p.qtd_imagens} imagens iguais`
+        : parId;
+    // Qual das duas escolas teve o RDO arrumado — opcional.
+    const sel = $('rcInep');
+    if (sel && p.escola_a) {
+        sel.innerHTML = '<option value="">Não informar</option>'
+            + [p.escola_a, p.escola_b].map(
+                (e) => `<option value="${e.inep}">${e.inep} · ${e.escola || ''}</option>`).join('');
+    }
+    $('rcObs').value = '';
+    $('rcErro').hidden = true;
+    $('modalCorrigido').hidden = false;
+    setTimeout(() => $('rcCodigo').focus(), 50);
+    return new Promise((resolve) => { resolverValidacao = resolve; });
+}
+
+function fecharModalCorrigido(resposta) {
+    $('modalCorrigido').hidden = true;
+    if (resolverValidacao) { resolverValidacao(resposta); resolverValidacao = null; }
 }
 
 /* ---------- motivo do falso positivo ---------- */

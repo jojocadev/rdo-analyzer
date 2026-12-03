@@ -199,6 +199,30 @@
     </section>
 </div>
 
+<!-- fechar montagem: validação da sala técnica -->
+<div class="modal" id="modalFechar" hidden>
+    <div class="modal-box">
+        <h2><i class="fa-solid fa-lock"></i> Fechar montagem</h2>
+        <p class="modal-resumo" id="fcResumo">—</p>
+
+        <label for="fcCodigo">Validação</label>
+        <select id="fcCodigo"></select>
+
+        <label for="fcObs">Obs.</label>
+        <textarea id="fcObs" rows="3"
+                  placeholder="O que foi verificado para encerrar?"></textarea>
+
+        <div class="modal-erro" id="fcErro" hidden></div>
+
+        <div class="modal-acoes">
+            <button class="btn" id="fcCancelar">Cancelar</button>
+            <button class="btn btn-primary" id="fcConfirmar">
+                <i class="fa-solid fa-lock"></i> Fechar
+            </button>
+        </div>
+    </div>
+</div>
+
 <!-- lightbox -->
 <div class="lb" id="lb">
     <button class="fechar" id="lbFechar" aria-label="Fechar">&times;</button>

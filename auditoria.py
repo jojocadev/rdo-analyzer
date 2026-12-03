@@ -383,3 +383,128 @@ def excluir_documento(envio_id, doc_id):
         except auditoria_db.BancoIndisponivel:
             pass
     return alvo is not None
+
+
+# --------------------------------------------------------------------------- #
+# Fechamento da montagem
+#
+# Declarar a montagem fechada e um fato diferente de anexar o parecer: o
+# documento e a evidencia, o fechamento e a decisao. Por isso ficam separados,
+# e o fechamento e por ESCOLA dentro do envio — um envio pode ter 36 escolas, e
+# elas nao se resolvem todas no mesmo dia.
+#
+# O painel de duplicatas le daqui o "auditoria concluida". Isso NAO liga o
+# toggle de RDO corrigido: um diz que o auditor terminou, o outro que alguem
+# conferiu que o RDO foi de fato arrumado.
+# --------------------------------------------------------------------------- #
+
+TABELA_FECHAMENTO = "auditoria_fechamentos"
+
+
+def fechar_montagem(envio_id, inep, validacao_codigo="", validacao_obs="",
+                    par_id="", doc_id="", autor=""):
+    """
+    Fecha a montagem de uma escola dentro de um envio.
+
+    Exige documento anexado: fechar sem parecer deixaria a decisao sem lastro.
+    """
+    import marcacoes
+
+    if validacao_codigo and validacao_codigo not in marcacoes.CODIGOS_FECHAMENTO:
+        raise ValueError(f"Validação '{validacao_codigo}' não é uma opção válida "
+                         f"para fechar a montagem.")
+
+    docs = [d for d in listar_documentos(envio_id) if int(d.get("inep") or 0) == int(inep)]
+    if not docs:
+        raise ValueError("Anexe o documento de resolução antes de fechar a montagem.")
+
+    linha = {
+        "envio_id": envio_id,
+        "inep": int(inep),
+        "par_id": par_id or None,
+        "validacao_codigo": validacao_codigo or None,
+        "validacao_obs": validacao_obs or None,
+        "doc_id": doc_id or docs[0].get("doc_id"),
+        "fechado_em": time.strftime("%Y-%m-%d %H:%M:%S"),
+        "fechado_por": autor or None,
+    }
+
+    aviso = ""
+    try:
+        auditoria_db._chamar(
+            f"{auditoria_db.SUPABASE_URL}/{TABELA_FECHAMENTO}?on_conflict=envio_id,inep",
+            data=[linha], method="POST",
+            extra={"Prefer": "resolution=merge-duplicates,return=minimal"})
+    except auditoria_db.BancoIndisponivel as e:
+        # Distinguir "falta a tabela" de "o banco caiu": a primeira tem uma
+        # acao clara, a segunda nao. Sem isso o operador le um HTTP 404 e nao
+        # tem como saber que basta rodar um SQL.
+        if "PGRST205" in str(e) or "HTTP 404" in str(e):
+            aviso = ("A tabela auditoria_fechamentos ainda não existe. "
+                     "Rode sql/rdo_corrigido.sql no SQL Editor do Supabase.")
+        else:
+            aviso = f"Não foi possível gravar o fechamento: {e}"
+
+    auditoria_db.registrar_evento(
+        "montagem_fechada", envio_id=envio_id, inep=int(inep), par_id=par_id or None,
+        doc_id=linha["doc_id"],
+        detalhe={"validacao_codigo": validacao_codigo or None,
+                 "validacao_obs": validacao_obs or None})
+
+    # Resposta separada da linha gravada: acrescentar `aviso` ao proprio dict
+    # enviado confunde quem for ler isto depois — parece que o campo vai para a
+    # tabela, e ele nao vai.
+    return {**linha, "aviso": aviso}
+
+
+def listar_fechamentos(envio_id=None):
+    """Fechamentos de um envio, ou de todos quando envio_id e vazio."""
+    try:
+        filtro = (f"&envio_id=eq.{urllib.parse.quote(envio_id)}" if envio_id else "")
+        return auditoria_db._chamar(
+            f"{auditoria_db.SUPABASE_URL}/{TABELA_FECHAMENTO}"
+            f"?select=*{filtro}&order=fechado_em.desc&limit=20000") or []
+    except auditoria_db.BancoIndisponivel:
+        return []
+
+
+_cache_concluidos = {"em": 0, "ineps": {}}
+
+
+def ineps_concluidos(forcar=False):
+    """
+    {inep: fechamento} de tudo que a auditoria ja fechou, de qualquer envio.
+
+    E o que o painel de duplicatas usa para mostrar "auditoria concluida" na
+    linha, sem precisar saber de qual envio aquela escola veio.
+    """
+    agora = time.time()
+    if not forcar and agora - _cache_concluidos["em"] < 60:
+        return _cache_concluidos["ineps"]
+
+    por_inep = {}
+    for f in listar_fechamentos():
+        if f.get("inep"):
+            por_inep.setdefault(int(f["inep"]), f)
+    _cache_concluidos.update(em=agora, ineps=por_inep)
+    return por_inep
+
+
+def documentos_por_inep(forcar=False):
+    """
+    {inep: [documentos]} de todos os envios.
+
+    O painel de duplicatas mostra o que a auditoria ja anexou para aquela
+    escola, sem precisar abrir a outra tela.
+    """
+    por_inep = {}
+    try:
+        linhas = auditoria_db._chamar(
+            f"{auditoria_db.SUPABASE_URL}/auditoria_documentos"
+            f"?select=*&order=criado_em.desc&limit=20000") or []
+    except auditoria_db.BancoIndisponivel:
+        return {}
+    for d in linhas:
+        if d.get("inep"):
+            por_inep.setdefault(int(d["inep"]), []).append(d)
+    return por_inep

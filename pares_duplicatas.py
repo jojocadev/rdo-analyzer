@@ -282,6 +282,12 @@ def montar_pares(run_id):
 
     ineps_enviados, pares_enviados = marcacoes.ineps_encaminhados()
 
+    # O que a auditoria ja fechou e o que ela anexou. Importado aqui dentro
+    # porque auditoria importa este modulo: no topo faria ciclo.
+    import auditoria as mod_auditoria
+    concluidos = mod_auditoria.ineps_concluidos()
+    docs_por_inep = mod_auditoria.documentos_por_inep()
+
     # O que cada imagem compartilhada E. Sem isto, assinatura digitalizada, logo
     # da operadora e print de planilha entram como "duplicata" — eles circulam
     # dentro de um mesmo fornecedor por procedimento, e o filtro por fornecedor
@@ -353,6 +359,32 @@ def montar_pares(run_id):
             par["par_id"] in pares_enviados
             or par["escola_a"]["inep"] in ineps_enviados
             or par["escola_b"]["inep"] in ineps_enviados)
+
+        # RDO corrigido: a duplicata existiu e foi resolvida. Estado proprio,
+        # independente de falso positivo e de mae/filho.
+        par["rdo_corrigido"] = bool(marca.get("rdo_corrigido"))
+        par["correcao_codigo"] = marca.get("correcao_codigo") or ""
+        par["correcao_obs"] = marca.get("correcao_obs") or ""
+        par["correcao_inep"] = marca.get("correcao_inep")
+        par["corrigido_em"] = marca.get("corrigido_em") or ""
+        # Marcado como corrigido e a mesma imagem voltou a aparecer.
+        par["reapareceu_em"] = marca.get("reapareceu_em") or ""
+
+        # Auditoria concluida: o auditor fechou a montagem. NAO liga o toggle
+        # de RDO corrigido — um e fato do processo, o outro e julgamento.
+        fechamentos = [concluidos.get(par[lado]["inep"])
+                       for lado in ("escola_a", "escola_b")]
+        fechamentos = [f for f in fechamentos if f]
+        par["auditoria_concluida"] = bool(fechamentos)
+        par["fechamento"] = fechamentos[0] if fechamentos else None
+
+        # Documentos que a auditoria anexou para qualquer das duas escolas.
+        docs = []
+        for lado in ("escola_a", "escola_b"):
+            for d in docs_por_inep.get(par[lado]["inep"], []):
+                docs.append({**d, "lado": lado})
+        par["documentos"] = docs
+        par["qtd_documentos"] = len(docs)
 
         lista.append(par)
 
@@ -443,6 +475,23 @@ def aplicar_filtros(pares, f):
     elif mf == "somente":
         out = [p for p in out if p.get("mae_filho")]
 
+    # RDO corrigido sai da lista por padrao — e o "ignorar" pedido para a
+    # analise. O dado continua existindo: trocando o filtro ele reaparece, e
+    # "so os que voltaram" isola quem disse que corrigiu e nao corrigiu.
+    rc = (f.get("rdo_corrigido") or "ocultar").strip()
+    if rc == "ocultar":
+        out = [p for p in out if not p.get("rdo_corrigido")]
+    elif rc == "somente":
+        out = [p for p in out if p.get("rdo_corrigido")]
+    elif rc == "reapareceu":
+        out = [p for p in out if p.get("reapareceu_em")]
+
+    ac = (f.get("auditoria_concluida") or "").strip()
+    if ac == "ocultar":
+        out = [p for p in out if not p.get("auditoria_concluida")]
+    elif ac == "somente":
+        out = [p for p in out if p.get("auditoria_concluida")]
+
     try:
         min_imagens = int(f.get("min_imagens") or 0)
     except (TypeError, ValueError):
@@ -491,6 +540,7 @@ def resumo(pares):
     por_uf = defaultdict(int)
     imagens = fotos = exatas = fp = mesmo_pdf = pdf_div = fora_raio = 0
     evidencias = so_material = mae_filho = encaminhados = 0
+    corrigidos = concluidos = reapareceram = com_doc = 0
 
     for p in pares:
         escolas.add(p["escola_a"]["inep"])
@@ -507,6 +557,14 @@ def resumo(pares):
             mae_filho += 1
         if p.get("ja_encaminhado"):
             encaminhados += 1
+        if p.get("rdo_corrigido"):
+            corrigidos += 1
+        if p.get("auditoria_concluida"):
+            concluidos += 1
+        if p.get("reapareceu_em"):
+            reapareceram += 1
+        if p.get("qtd_documentos"):
+            com_doc += 1
         if p.get("mesmo_pdf"):
             mesmo_pdf += 1
         if p.get("pdf_divergente"):
@@ -533,6 +591,10 @@ def resumo(pares):
         "falsos_positivos": fp,
         "mae_filho": mae_filho,
         "ja_encaminhados": encaminhados,
+        "rdo_corrigidos": corrigidos,
+        "auditoria_concluidas": concluidos,
+        "reapareceram": reapareceram,
+        "com_documento": com_doc,
         "pendentes": len(pares) - fp,
         "mesmo_municipio": sum(1 for p in pares if p["mesmo_municipio"]),
         "mesmo_pdf": mesmo_pdf,

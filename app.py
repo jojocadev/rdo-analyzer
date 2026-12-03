@@ -1056,7 +1056,8 @@ def painel_pares(run_id):
     filtros = {k: request.args.get(k, "") for k in (
         "busca", "contem", "nao_contem", "uf", "municipio", "fornecedor",
         "tipo", "falso_positivo", "min_imagens", "somente_fotos", "mesmo_municipio",
-        "gravidade", "evidencia", "encaminhado", "mae_filho")}
+        "gravidade", "evidencia", "encaminhado", "mae_filho",
+        "rdo_corrigido", "auditoria_concluida")}
 
     filtrados = pares_duplicatas.aplicar_filtros(pares, filtros)
 
@@ -1091,12 +1092,19 @@ def painel_marcar_falso_positivo(run_id):
     # pode apagar o motivo do falso positivo que já estava escrito.
     falso = data.get("falso_positivo")
     mae_filho = data.get("mae_filho")
-    if falso is None and mae_filho is None:
-        return jsonify({"error": "Informe falso_positivo ou mae_filho."}), 400
+    corrigido = data.get("rdo_corrigido")
+    if falso is None and mae_filho is None and corrigido is None:
+        return jsonify({"error": "Informe falso_positivo, mae_filho ou "
+                                 "rdo_corrigido."}), 400
 
     codigo = (data.get("motivo_codigo") or "").strip() or None
     if codigo and codigo not in marcacoes.CODIGOS:
         return jsonify({"error": f"Motivo '{codigo}' não é uma opção válida."}), 400
+
+    correcao = (data.get("correcao_codigo") or "").strip() or None
+    if correcao and correcao not in marcacoes.CODIGOS_VALIDACAO:
+        return jsonify({"error": f"Validação '{correcao}' não é uma opção "
+                                 f"válida."}), 400
 
     # Os INEPs entram na linha para dar para consultar a marcação sem cruzar
     # com o histórico da execução, que vive em disco.
@@ -1114,6 +1122,10 @@ def painel_marcar_falso_positivo(run_id):
             motivo_codigo=codigo,
             motivo=(data.get("motivo") or "").strip() or None,
             mae_filho=None if mae_filho is None else bool(mae_filho),
+            rdo_corrigido=None if corrigido is None else bool(corrigido),
+            correcao_codigo=correcao,
+            correcao_obs=(data.get("correcao_obs") or "").strip() or None,
+            correcao_inep=data.get("correcao_inep") or None,
             inep_a=inep_a, inep_b=inep_b,
             autor=(data.get("autor") or "").strip())
     except Exception as e:
@@ -1126,6 +1138,9 @@ def painel_marcar_falso_positivo(run_id):
         "mae_filho": marca["mae_filho"],
         "motivo_codigo": marca.get("motivo_codigo") or "",
         "motivo": marca.get("motivo") or "",
+        "rdo_corrigido": marca["rdo_corrigido"],
+        "correcao_codigo": marca.get("correcao_codigo") or "",
+        "correcao_obs": marca.get("correcao_obs") or "",
         "gravado_no_banco": not marca.get("aviso"),
         "aviso": marca.get("aviso") or "",
     })
@@ -1149,10 +1164,51 @@ def historico_sincronizar():
 
 @app.route("/api/painel/motivos", methods=["GET"])
 def painel_motivos():
-    """Categorias de motivo oferecidas no popup de falso positivo."""
+    """Listas dos dois popups: motivo de falso positivo e validação da sala
+    técnica, usada no RDO corrigido e no fechamento da montagem."""
     import marcacoes
-    return jsonify({"motivos": [{"codigo": c, "rotulo": r}
-                                for c, r in marcacoes.MOTIVOS]})
+    return jsonify({
+        "motivos": [{"codigo": c, "rotulo": r} for c, r in marcacoes.MOTIVOS],
+        "validacoes": [{"codigo": c, "rotulo": r} for c, r in marcacoes.VALIDACOES],
+        # O fechamento da montagem não oferece "Outros": ver VALIDACOES_FECHAMENTO.
+        "validacoes_fechamento": [{"codigo": c, "rotulo": r}
+                                  for c, r in marcacoes.VALIDACOES_FECHAMENTO],
+    })
+
+
+@app.route("/api/auditoria/<envio_id>/fechar", methods=["POST"])
+def auditoria_fechar(envio_id):
+    """Fecha a montagem de uma escola do envio, com a validação da sala técnica."""
+    data = request.get_json(silent=True) or {}
+    inep = str(data.get("inep") or "").strip()
+    if not inep.isdigit():
+        return jsonify({"error": "INEP inválido."}), 400
+
+    try:
+        fechamento = mod_auditoria.fechar_montagem(
+            envio_id, int(inep),
+            validacao_codigo=(data.get("validacao_codigo") or "").strip(),
+            validacao_obs=(data.get("validacao_obs") or "").strip(),
+            par_id=(data.get("par_id") or "").strip(),
+            doc_id=(data.get("doc_id") or "").strip(),
+            autor=(data.get("autor") or "").strip())
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+    # O painel de duplicatas mostra "auditoria concluída" a partir daqui.
+    mod_auditoria.ineps_concluidos(forcar=True)
+    _pares_cache.clear()
+    return jsonify(sanitize_json(fechamento))
+
+
+@app.route("/api/auditoria/<envio_id>/fechamentos", methods=["GET"])
+def auditoria_fechamentos(envio_id):
+    try:
+        return jsonify({"fechamentos": mod_auditoria.listar_fechamentos(envio_id)})
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
 
 
 # --------------------------------------------------------------------------- #
@@ -1369,7 +1425,8 @@ def auditoria_detalhe(envio_id):
     filtros = {k: request.args.get(k, "") for k in (
         "busca", "contem", "nao_contem", "uf", "municipio", "fornecedor",
         "tipo", "falso_positivo", "min_imagens", "somente_fotos", "mesmo_municipio",
-        "gravidade", "evidencia", "encaminhado", "mae_filho")}
+        "gravidade", "evidencia", "encaminhado", "mae_filho",
+        "rdo_corrigido", "auditoria_concluida")}
     filtrados = pares_duplicatas.aplicar_filtros(pares, filtros)
 
     page = max(1, int(request.args.get("page", 1)))
@@ -1466,7 +1523,8 @@ def auditoria_csv(envio_id):
     filtros = {k: request.args.get(k, "") for k in (
         "busca", "contem", "nao_contem", "uf", "municipio", "fornecedor",
         "tipo", "falso_positivo", "min_imagens", "somente_fotos", "mesmo_municipio",
-        "gravidade", "evidencia", "encaminhado", "mae_filho")}
+        "gravidade", "evidencia", "encaminhado", "mae_filho",
+        "rdo_corrigido", "auditoria_concluida")}
     return _csv_de_pares(pares_duplicatas.aplicar_filtros(pares, filtros),
                          f"Auditoria_{envio_id}")
 
@@ -1535,7 +1593,8 @@ def painel_csv(run_id):
     filtros = {k: request.args.get(k, "") for k in (
         "busca", "contem", "nao_contem", "uf", "municipio", "fornecedor",
         "tipo", "falso_positivo", "min_imagens", "somente_fotos", "mesmo_municipio",
-        "gravidade", "evidencia", "encaminhado", "mae_filho")}
+        "gravidade", "evidencia", "encaminhado", "mae_filho",
+        "rdo_corrigido", "auditoria_concluida")}
     return _csv_de_pares(pares_duplicatas.aplicar_filtros(pares, filtros),
                          f"Duplicatas_{run_id}")
 

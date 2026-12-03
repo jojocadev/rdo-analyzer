@@ -1005,6 +1005,40 @@ def excluir_run(run_id):
 # Motor (usado pela interface web e pela linha de comando)
 # --------------------------------------------------------------------------- #
 
+def _anotar_reaparecimentos(groups, run_id):
+    """
+    Marca quais pares dados como corrigidos voltaram a aparecer.
+
+    Par marcado como "RDO corrigido" sai da lista do painel. Mas se a varredura
+    seguinte encontra a MESMA imagem nos MESMOS dois INEPs, a correcao nao
+    aconteceu — e esconder isso seria esconder exatamente o caso que interessa.
+    O par continua fora da lista padrao; aqui so fica registrado que ele voltou,
+    para o filtro "so os que voltaram" conseguir encontra-lo depois.
+    """
+    try:
+        import marcacoes
+        corrigidos = marcacoes.pares_corrigidos(forcar=True)
+    except Exception:
+        return 0
+    if not corrigidos:
+        return 0
+
+    from itertools import combinations as _comb
+    vistos = set()
+    for g in groups:
+        ineps = sorted({m["inep"] for m in g["membros"] if m.get("inep")})
+        for a, b in _comb(ineps, 2):
+            vistos.add(f"{a}x{b}")
+
+    voltaram = [p for p in vistos if p in corrigidos]
+    for par_id in voltaram:
+        try:
+            marcacoes.registrar_reaparecimento(par_id, run_id)
+        except Exception:
+            continue
+    return len(voltaram)
+
+
 def run_analysis(fase="5", fornecedor=None, workers=32, amostra=0, so_analise=False,
                  gravar_supabase=True, tabela_analisados="rdo_analisados",
                  tabela_duplicatas="duplicatas_rdo", progress=None, run_id=None,
@@ -1085,6 +1119,10 @@ def run_analysis(fase="5", fornecedor=None, workers=32, amostra=0, so_analise=Fa
                                        somente_identicas=somente_identicas,
                                        ignorar_templates=ignorar_templates)
         pairs = groups_to_pairs(groups)
+        n_corrigidos = _anotar_reaparecimentos(groups, run_id)
+        if n_corrigidos:
+            prog(87, f"{n_corrigidos} par(es) marcados como RDO corrigido voltaram "
+                     f"a aparecer com a mesma imagem.", "duplicatas")
         criterio = " + ".join([
             "INEPs diferentes do mesmo fornecedor" if mesmo_fornecedor
             else "INEPs diferentes (qualquer fornecedor)",

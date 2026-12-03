@@ -33,6 +33,23 @@ MOTIVOS = [
 ]
 CODIGOS = {c for c, _ in MOTIVOS}
 
+# Validacao da sala tecnica, usada tanto no toggle "RDO Corrigido" do painel
+# quanto no fechamento da montagem na auditoria — e a mesma pergunta nos dois
+# lugares, entao a lista e uma so.
+VALIDACOES = [
+    ("falha_montagem", "Falha de montagem RDO"),
+    ("fisicos_divergentes", "Fotos duplicadas (físicos divergentes)"),
+    ("tecnologia_divergente", "Fotos duplicadas (tecnologia divergente)"),
+    ("outros", "Outros"),
+]
+CODIGOS_VALIDACAO = {c for c, _ in VALIDACOES}
+
+# No fechamento da montagem a lista e mais curta: sem "Outros". Quem encerra
+# tem de enquadrar o caso numa das tres causas — se nenhuma serve, o caso nao
+# esta pronto para ser fechado. A regra vale no servidor, nao so na tela.
+VALIDACOES_FECHAMENTO = [(c, r) for c, r in VALIDACOES if c != "outros"]
+CODIGOS_FECHAMENTO = {c for c, _ in VALIDACOES_FECHAMENTO}
+
 
 def _caminho_disco(run_id):
     return os.path.join(motor.caminho_run(run_id), "marcacoes.json")
@@ -90,6 +107,44 @@ def motivo_indisponivel():
     return _estado["motivo"]
 
 
+_colunas = {"em": 0, "nomes": None}
+
+
+def colunas_existentes(forcar=False):
+    """
+    Nomes das colunas que a tabela realmente tem.
+
+    Serve para nao enviar campo que ainda nao foi criado: enquanto
+    sql/rdo_corrigido.sql nao rodar, mandar `rdo_corrigido` faria o PostgREST
+    recusar a linha inteira — e derrubaria tambem o falso positivo e o
+    mae/filho, que ja funcionam. O codigo novo tem de conviver com o banco
+    antigo ate o SQL ser aplicado.
+    """
+    agora = time.time()
+    if not forcar and _colunas["nomes"] is not None and agora - _colunas["em"] < 300:
+        return _colunas["nomes"]
+
+    nomes = None
+    try:
+        spec = auditoria_db._chamar(f"{auditoria_db.SUPABASE_URL}/", timeout=30)
+        props = (spec or {}).get("definitions", {}).get(TABELA, {}).get("properties", {})
+        if props:
+            nomes = set(props)
+    except Exception:
+        nomes = None
+
+    _colunas.update(em=agora, nomes=nomes)
+    return nomes
+
+
+def _so_colunas_validas(linha):
+    """Descarta do payload o que a tabela ainda nao tem."""
+    nomes = colunas_existentes()
+    if not nomes:
+        return linha            # nao deu para descobrir: manda como esta
+    return {k: v for k, v in linha.items() if k in nomes}
+
+
 def ler(run_id):
     """
     Marcacoes da execucao, por par_id. Banco primeiro; disco completa o que
@@ -113,7 +168,9 @@ def ler(run_id):
 
 
 def marcar(run_id, par_id, falso_positivo=None, motivo_codigo=None, motivo=None,
-           mae_filho=None, inep_a=None, inep_b=None, autor=""):
+           mae_filho=None, inep_a=None, inep_b=None, autor="",
+           rdo_corrigido=None, correcao_codigo=None, correcao_obs=None,
+           correcao_inep=None):
     """
     Cria ou atualiza a marcacao de um par.
 
@@ -140,11 +197,31 @@ def marcar(run_id, par_id, falso_positivo=None, motivo_codigo=None, motivo=None,
     if mae_filho is not None:
         base["mae_filho"] = bool(mae_filho)
 
+    if rdo_corrigido is not None:
+        base["rdo_corrigido"] = bool(rdo_corrigido)
+        if rdo_corrigido:
+            base["corrigido_em"] = time.strftime("%Y-%m-%d %H:%M:%S")
+            base["corrigido_por"] = autor or base.get("corrigido_por") or None
+        else:
+            # Desmarcou: a validacao deixa de valer. A trilha guarda o que foi
+            # dito, e o reaparecimento registrado antes nao se apaga.
+            base["correcao_codigo"] = None
+            base["correcao_obs"] = None
+            base["correcao_inep"] = None
+            base["corrigido_em"] = None
+    if correcao_codigo is not None:
+        base["correcao_codigo"] = correcao_codigo or None
+    if correcao_obs is not None:
+        base["correcao_obs"] = correcao_obs or None
+    if correcao_inep is not None:
+        base["correcao_inep"] = correcao_inep or None
+
     base.update({
         "run_id": run_id,
         "par_id": par_id,
         "falso_positivo": bool(base.get("falso_positivo")),
         "mae_filho": bool(base.get("mae_filho")),
+        "rdo_corrigido": bool(base.get("rdo_corrigido")),
         "inep_a": inep_a if inep_a is not None else base.get("inep_a"),
         "inep_b": inep_b if inep_b is not None else base.get("inep_b"),
         "atualizado_em": time.strftime("%Y-%m-%d %H:%M:%S"),
@@ -161,12 +238,20 @@ def marcar(run_id, par_id, falso_positivo=None, motivo_codigo=None, motivo=None,
         try:
             auditoria_db._chamar(
                 f"{auditoria_db.SUPABASE_URL}/{TABELA}?on_conflict=run_id,par_id",
-                data=[base], method="POST",
+                data=[_so_colunas_validas(base)], method="POST",
                 extra={"Prefer": "resolution=merge-duplicates,return=minimal"})
         except auditoria_db.BancoIndisponivel as e:
             aviso = f"Salvo localmente, mas não foi para o banco: {e}"
     else:
         aviso = motivo_indisponivel()
+
+    # Marcou RDO corrigido mas a coluna ainda nao existe: `_so_colunas_validas`
+    # descartou o campo em silencio, para nao derrubar a linha inteira. Sem este
+    # aviso, a tela diria que gravou — e a marcacao teria ficado so no disco.
+    if (rdo_corrigido is not None
+            and "rdo_corrigido" not in (colunas_existentes() or {"rdo_corrigido"})):
+        aviso = ("As colunas de RDO corrigido ainda não existem. "
+                 "Rode sql/rdo_corrigido.sql no SQL Editor do Supabase.")
 
     # Trilha: o estado atual fica na tabela, mas cada mudanca fica registrada.
     auditoria_db.registrar_evento(
@@ -175,10 +260,75 @@ def marcar(run_id, par_id, falso_positivo=None, motivo_codigo=None, motivo=None,
                  "falso_positivo": base["falso_positivo"],
                  "motivo_codigo": base.get("motivo_codigo"),
                  "motivo": base.get("motivo"),
-                 "mae_filho": base["mae_filho"]})
+                 "mae_filho": base["mae_filho"],
+                 "rdo_corrigido": base["rdo_corrigido"],
+                 "correcao_codigo": base.get("correcao_codigo"),
+                 "correcao_obs": base.get("correcao_obs"),
+                 "correcao_inep": base.get("correcao_inep")})
 
     base["aviso"] = aviso
     return base
+
+
+# --------------------------------------------------------------------------- #
+# Pares ja corrigidos
+# --------------------------------------------------------------------------- #
+
+_cache_corrigidos = {"em": 0, "pares": {}}
+
+
+def pares_corrigidos(forcar=False):
+    """
+    {par_id: marcacao} de tudo que ja foi marcado como RDO corrigido.
+
+    Vale para TODAS as execucoes, nao so a aberta: o par corrigido continua
+    corrigido na varredura seguinte, que e justamente quando ele precisa ser
+    reconhecido. A chave e o par_id (`inepA x inepB`), que nao muda entre
+    execucoes.
+    """
+    agora = time.time()
+    if not forcar and agora - _cache_corrigidos["em"] < 60:
+        return _cache_corrigidos["pares"]
+
+    pares = {}
+    if disponivel():
+        try:
+            if "rdo_corrigido" not in (colunas_existentes() or set()):
+                return {}       # coluna ainda nao criada: nada corrigido
+            linhas = auditoria_db._chamar(
+                f"{auditoria_db.SUPABASE_URL}/{TABELA}"
+                f"?select=*&rdo_corrigido=is.true&limit=20000")
+            for linha in linhas or []:
+                pares[linha["par_id"]] = linha
+        except auditoria_db.BancoIndisponivel:
+            pass
+
+    _cache_corrigidos.update(em=agora, pares=pares)
+    return pares
+
+
+def registrar_reaparecimento(par_id, run_id):
+    """
+    Anota que um par dado como corrigido voltou a aparecer com a mesma imagem.
+
+    Nao apaga a marcacao nem muda o que a tela mostra: so guarda o fato, para
+    dar para listar depois quem disse que corrigiu e nao corrigiu.
+    """
+    if not disponivel():
+        return False
+    try:
+        alvo = urllib.parse.quote(par_id)
+        carga = _so_colunas_validas(
+            {"reapareceu_em": time.strftime("%Y-%m-%d %H:%M:%S"),
+             "reapareceu_run": run_id})
+        if not carga:
+            return False        # colunas ainda nao criadas
+        auditoria_db._chamar(
+            f"{auditoria_db.SUPABASE_URL}/{TABELA}?par_id=eq.{alvo}",
+            data=carga, method="PATCH", extra={"Prefer": "return=minimal"})
+        return True
+    except auditoria_db.BancoIndisponivel:
+        return False
 
 
 # --------------------------------------------------------------------------- #
