@@ -30,8 +30,20 @@ RUN pip install $PIP_OPTS -r requirements.txt
 
 # O OCR em camada separada, e por ultimo: e a parte pesada e a que mais falha.
 # Assim um novo build reaproveita tudo acima do cache e refaz so esta etapa.
+#
+# E NAO derruba o build. Sao 250 MB cujo download ja caiu duas vezes na rede do
+# EasyPanel, e eles servem a uma funcao opcional: a conferencia geografica. Sem
+# o OCR o painel inteiro funciona — so o botao "Conferir coordenadas" fica
+# indisponivel. Trocar o sistema no ar por uma dependencia opcional seria a
+# escolha errada.
+#
+# Nao e falha silenciosa: /api/health devolve "ocr": false com o motivo do
+# import, e o log do build imprime o aviso abaixo. Para instalar depois, basta
+# um novo build — a camada sera refeita.
 COPY requirements-ocr.txt .
-RUN pip install $PIP_OPTS -r requirements-ocr.txt
+RUN pip install $PIP_OPTS -r requirements-ocr.txt \
+    || echo ">>> [AVISO] OCR nao instalado. O painel sobe normalmente; a \
+conferencia geografica fica indisponivel ate um proximo build."
 
 COPY . .
 
