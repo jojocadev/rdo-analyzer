@@ -19,8 +19,19 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /app
 
+# --retries e --timeout: o padrao do pip desiste rapido demais. O opencv, que
+# vem junto do OCR, e um arquivo de 79 MB e ja quebrou no meio do download
+# ("Broken pipe" aos 33 MB) num build do EasyPanel. Nao era erro do pacote, era
+# a rede — mas o build inteiro ia junto.
+ARG PIP_OPTS="--no-cache-dir --retries 10 --timeout 180"
+
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install $PIP_OPTS -r requirements.txt
+
+# O OCR em camada separada, e por ultimo: e a parte pesada e a que mais falha.
+# Assim um novo build reaproveita tudo acima do cache e refaz so esta etapa.
+COPY requirements-ocr.txt .
+RUN pip install $PIP_OPTS -r requirements-ocr.txt
 
 COPY . .
 
