@@ -436,12 +436,15 @@ def fechar_montagem(envio_id, inep, validacao_codigo="", validacao_obs="",
             data=[linha], method="POST",
             extra={"Prefer": "resolution=merge-duplicates,return=minimal"})
     except auditoria_db.BancoIndisponivel as e:
-        # Distinguir "falta a tabela" de "o banco caiu": a primeira tem uma
-        # acao clara, a segunda nao. Sem isso o operador le um HTTP 404 e nao
-        # tem como saber que basta rodar um SQL.
+        # Tabela ainda nao criada: grava no Storage, que a service_role escreve
+        # sem precisar de DDL. Mesmo caminho que a auditoria usou antes das
+        # tabelas dela existirem — o fechamento funciona hoje e migra sozinho
+        # para a tabela quando o SQL for aplicado.
         if "PGRST205" in str(e) or "HTTP 404" in str(e):
-            aviso = ("A tabela auditoria_fechamentos ainda não existe. "
-                     "Rode sql/rdo_corrigido.sql no SQL Editor do Supabase.")
+            try:
+                auditoria_db._gravar_json(_obj_fechamento(envio_id, inep), linha)
+            except Exception as e2:
+                aviso = f"Não foi possível gravar o fechamento: {e2}"
         else:
             aviso = f"Não foi possível gravar o fechamento: {e}"
 
@@ -457,15 +460,44 @@ def fechar_montagem(envio_id, inep, validacao_codigo="", validacao_obs="",
     return {**linha, "aviso": aviso}
 
 
+PREFIXO_FECHAMENTO = "registro/fechamentos"
+
+
+def _obj_fechamento(envio_id, inep):
+    return f"{PREFIXO_FECHAMENTO}/{envio_id}__{inep}.json"
+
+
+def _fechamentos_do_storage(envio_id=None):
+    try:
+        nomes = auditoria_db._listar_objetos(PREFIXO_FECHAMENTO)
+    except Exception:
+        return []
+    saida = []
+    for nome in nomes:
+        if not nome.endswith(".json"):
+            continue
+        if envio_id and not nome.startswith(f"{envio_id}__"):
+            continue
+        dado = auditoria_db._ler_json(f"{PREFIXO_FECHAMENTO}/{nome}")
+        if isinstance(dado, dict) and dado.get("inep"):
+            saida.append(dado)
+    return saida
+
+
 def listar_fechamentos(envio_id=None):
-    """Fechamentos de um envio, ou de todos quando envio_id e vazio."""
+    """
+    Fechamentos de um envio, ou de todos quando envio_id e vazio.
+
+    Tabela primeiro; sem ela, os objetos do Storage. Os dois juntos nunca
+    ocorrem na pratica, mas se ocorressem a tabela ganha.
+    """
     try:
         filtro = (f"&envio_id=eq.{urllib.parse.quote(envio_id)}" if envio_id else "")
         return auditoria_db._chamar(
             f"{auditoria_db.SUPABASE_URL}/{TABELA_FECHAMENTO}"
             f"?select=*{filtro}&order=fechado_em.desc&limit=20000") or []
     except auditoria_db.BancoIndisponivel:
-        return []
+        return _fechamentos_do_storage(envio_id)
 
 
 _cache_concluidos = {"em": 0, "ineps": {}}

@@ -145,6 +145,71 @@ def _so_colunas_validas(linha):
     return {k: v for k, v in linha.items() if k in nomes}
 
 
+# Campos do RDO corrigido. Enquanto as colunas nao existirem, eles vao para o
+# Storage — que a service_role escreve sem precisar de DDL —, do mesmo jeito
+# que a auditoria fez antes das tabelas dela existirem. Assim o recurso
+# funciona hoje, e passa a usar a tabela sozinho quando o SQL for aplicado.
+CAMPOS_CORRECAO = ("rdo_corrigido", "correcao_codigo", "correcao_obs",
+                   "correcao_inep", "corrigido_em", "corrigido_por",
+                   "reapareceu_em", "reapareceu_run")
+
+_PREFIXO_EXTRA = "registro/marcacoes_extra"
+
+
+def _tem_colunas_novas():
+    return "rdo_corrigido" in (colunas_existentes() or set())
+
+
+def _obj_extra(run_id, par_id):
+    seguro = f"{run_id}__{par_id}".replace("/", "_")
+    return f"{_PREFIXO_EXTRA}/{seguro}.json"
+
+
+def _gravar_extra(run_id, par_id, base):
+    """Grava no Storage so os campos que a tabela ainda nao comporta."""
+    extra = {k: base.get(k) for k in CAMPOS_CORRECAO if base.get(k) is not None}
+    extra.update({"run_id": run_id, "par_id": par_id})
+    auditoria_db._gravar_json(_obj_extra(run_id, par_id), extra)
+
+
+def _ler_extras(run_id):
+    """{par_id: campos} do que esta no Storage para esta execucao."""
+    if _tem_colunas_novas():
+        return {}
+    try:
+        nomes = auditoria_db._listar_objetos(_PREFIXO_EXTRA)
+    except Exception:
+        return {}
+
+    por_par = {}
+    prefixo = f"{run_id}__"
+    for nome in nomes:
+        if not nome.startswith(prefixo) or not nome.endswith(".json"):
+            continue
+        dado = auditoria_db._ler_json(f"{_PREFIXO_EXTRA}/{nome}")
+        if isinstance(dado, dict) and dado.get("par_id"):
+            por_par[dado["par_id"]] = dado
+    return por_par
+
+
+def _todos_extras():
+    """Todos os pares com correcao gravada no Storage, de qualquer execucao."""
+    if _tem_colunas_novas():
+        return {}
+    try:
+        nomes = auditoria_db._listar_objetos(_PREFIXO_EXTRA)
+    except Exception:
+        return {}
+    por_par = {}
+    for nome in nomes:
+        if not nome.endswith(".json"):
+            continue
+        dado = auditoria_db._ler_json(f"{_PREFIXO_EXTRA}/{nome}")
+        if isinstance(dado, dict) and dado.get("rdo_corrigido"):
+            por_par[dado["par_id"]] = dado
+    return por_par
+
+
 def ler(run_id):
     """
     Marcacoes da execucao, por par_id. Banco primeiro; disco completa o que
@@ -164,6 +229,12 @@ def ler(run_id):
 
     for par_id, marca in _ler_disco(run_id).items():
         marcas.setdefault(par_id, marca)
+
+    # Campos de RDO corrigido guardados no Storage enquanto as colunas nao
+    # existem: entram por cima, porque o disco pode estar desatualizado.
+    for par_id, extra in _ler_extras(run_id).items():
+        marcas.setdefault(par_id, {}).update(
+            {k: v for k, v in extra.items() if k in CAMPOS_CORRECAO})
     return marcas
 
 
@@ -245,13 +316,17 @@ def marcar(run_id, par_id, falso_positivo=None, motivo_codigo=None, motivo=None,
     else:
         aviso = motivo_indisponivel()
 
-    # Marcou RDO corrigido mas a coluna ainda nao existe: `_so_colunas_validas`
-    # descartou o campo em silencio, para nao derrubar a linha inteira. Sem este
-    # aviso, a tela diria que gravou — e a marcacao teria ficado so no disco.
-    if (rdo_corrigido is not None
-            and "rdo_corrigido" not in (colunas_existentes() or {"rdo_corrigido"})):
-        aviso = ("As colunas de RDO corrigido ainda não existem. "
-                 "Rode sql/rdo_corrigido.sql no SQL Editor do Supabase.")
+    # Sem as colunas, `_so_colunas_validas` descartou os campos da correcao
+    # para nao derrubar a linha inteira. Eles vao para o Storage, que a
+    # service_role escreve sem DDL: o recurso funciona antes do SQL, e passa a
+    # usar a tabela sozinho quando ele for aplicado.
+    if rdo_corrigido is not None and not _tem_colunas_novas():
+        try:
+            _gravar_extra(run_id, par_id, base)
+            aviso = ""
+        except Exception as e:
+            aviso = (f"Não foi possível gravar a correção: {e}. "
+                     f"Rode sql/rdo_corrigido.sql para usar a tabela.")
 
     # Trilha: o estado atual fica na tabela, mas cada mudanca fica registrada.
     auditoria_db.registrar_evento(
@@ -293,8 +368,9 @@ def pares_corrigidos(forcar=False):
     pares = {}
     if disponivel():
         try:
-            if "rdo_corrigido" not in (colunas_existentes() or set()):
-                return {}       # coluna ainda nao criada: nada corrigido
+            if not _tem_colunas_novas():
+                _cache_corrigidos.update(em=agora, pares=_todos_extras())
+                return _cache_corrigidos["pares"]
             linhas = auditoria_db._chamar(
                 f"{auditoria_db.SUPABASE_URL}/{TABELA}"
                 f"?select=*&rdo_corrigido=is.true&limit=20000")
