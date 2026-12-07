@@ -1,0 +1,44 @@
+#!/bin/sh
+#
+# Recusa commit que carregue uma credencial de verdade.
+#
+# Existe porque ja aconteceu: a service_role do Supabase foi escrita dentro de
+# analisar_fase.py e supabase_analyzer.py e entrou em seis commits de um
+# repositorio publico. Apagar o arquivo depois nao resolveu — o historico
+# guarda. A limpeza custou revogar a chave e trocar a producao.
+#
+# O gancho olha so as linhas ADICIONADAS do que esta no indice. Arquivo que ja
+# estava no repositorio nao e reclamado de novo a cada commit.
+#
+# Os padroes exigem um trecho longo de verdade depois do prefixo. Assim
+# `sb_secret_...` num texto explicativo passa, e `sb_secret_aBuFF...` nao.
+#
+# Para pular num caso legitimo:  git commit --no-verify
+
+# O ponto entra na classe do JWT de proposito: ele separa os tres segmentos,
+# e sem ele a contagem parava no primeiro ponto (26 caracteres) e um JWT
+# inteiro passava batido. Foi o que o teste pegou.
+PADRAO='eyJhbGciOi[A-Za-z0-9_.-]{30,}|sb_secret_[A-Za-z0-9_-]{16,}|sb_publishable_[A-Za-z0-9_-]{16,}'
+
+SUSPEITO=$(git diff --cached --no-color -U0 \
+           | grep -E '^\+' | grep -Ev '^\+\+\+' \
+           | grep -E "$PADRAO")
+
+if [ -n "$SUSPEITO" ]; then
+    echo ""
+    echo "  COMMIT RECUSADO: ha credencial no conteudo."
+    echo ""
+    echo "  Arquivos do indice que contem o padrao:"
+    git diff --cached --name-only | while read -r f; do
+        if git show ":$f" 2>/dev/null | grep -qE "$PADRAO"; then
+            echo "      $f"
+        fi
+    done
+    echo ""
+    echo "  Credencial fica no .env (que o .gitignore ja cobre), nunca no codigo."
+    echo "  Se for falso positivo:  git commit --no-verify"
+    echo ""
+    exit 1
+fi
+
+exit 0
