@@ -10,22 +10,28 @@ Por isso o teste nao pergunta "a chave autentica?" (a anon tambem autentica),
 e sim "a chave enxerga as linhas que sabemos existir?". Uma tabela com RLS e
 sem policy so devolve conteudo para quem passa por cima do RLS.
 
+Usa urllib, nao requests, pelo mesmo motivo que o resto do painel: assim roda
+dentro do container, sem instalar nada. E dentro do container que este teste
+mais serve — e onde a duvida "a chave que chegou na producao esta certa?"
+aparece.
+
 Uso:
     python testar_chave.py                      # testa SUPABASE_CHAVE_NOVA
     python testar_chave.py SUPABASE_SERVICE_KEY # testa outra variavel
 """
 
+import json
 import os
 import re
 import sys
+import urllib.error
+import urllib.request
 
 import config  # carrega o .env
-import requests
 
-# O .env guarda o SUPABASE_URL ja com /rest/v1 no fim. Normaliza para a raiz
-# do projeto, senao o caminho sai duplicado e a API responde PGRST125.
-_bruto = os.environ.get("SUPABASE_URL", "").rstrip("/")
-URL = re.sub(r"/rest/v1$", "", _bruto)
+# O .env guarda o SUPABASE_URL ja com /rest/v1 no fim. Normaliza para a raiz do
+# projeto, senao o caminho sai duplicado e a API responde PGRST125.
+URL = re.sub(r"/rest/v1$", "", os.environ.get("SUPABASE_URL", "").rstrip("/"))
 
 # Contagens conferidas no banco por count(*) durante a migracao. Se a chave
 # enxerga de verdade, a API tem que bater com isso.
@@ -38,15 +44,22 @@ ESPERADO = {
 
 
 def contar(tabela, chave):
-    r = requests.get(
-        f"{URL}/rest/v1/{tabela}",
+    """Numero de linhas que a API mostra para esta chave, ou (None, erro)."""
+    req = urllib.request.Request(
+        f"{URL}/rest/v1/{tabela}?select=*",
         headers={"apikey": chave, "Authorization": f"Bearer {chave}",
-                 "Prefer": "count=exact", "Range": "0-0"},
-        timeout=30)
-    if r.status_code in (200, 206):
-        faixa = r.headers.get("content-range", "")
-        return int(faixa.split("/")[-1]) if "/" in faixa else 0, None
-    return None, f"HTTP {r.status_code}: {r.text[:120]}"
+                 # count=exact nestas quatro tabelas e barato: a maior tem
+                 # 32 mil linhas. Em rdo_analisados, com 2 milhoes, seria o
+                 # bastante para estourar o statement_timeout.
+                 "Prefer": "count=exact", "Range": "0-0"})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            faixa = resp.headers.get("content-range", "")
+            return (int(faixa.split("/")[-1]) if "/" in faixa else 0), None
+    except urllib.error.HTTPError as e:
+        return None, f"HTTP {e.code}: {e.read().decode('utf-8', 'replace')[:110]}"
+    except Exception as e:
+        return None, f"{type(e).__name__}: {str(e)[:110]}"
 
 
 def main():
@@ -54,9 +67,10 @@ def main():
     chave = os.environ.get(nome, "")
 
     if not URL:
-        raise SystemExit("SUPABASE_URL nao esta no .env.")
+        raise SystemExit("SUPABASE_URL nao esta no ambiente nem no .env.")
     if not chave:
-        raise SystemExit(f"{nome} nao esta no .env (salvou com Ctrl+S?).")
+        raise SystemExit(f"{nome} nao esta no ambiente nem no .env "
+                         f"(salvou o arquivo com Ctrl+S?).")
 
     # Tudo que se mostra da chave: tipo e tamanho. Nunca o valor.
     tipo = ("secreta nova (sb_secret_)" if chave.startswith("sb_secret_")

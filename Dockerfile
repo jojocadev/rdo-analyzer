@@ -13,8 +13,15 @@ ENV OPENBLAS_NUM_THREADS=1 \
 # onnxruntime e pelo opencv que o rapidocr carrega. Sem elas o pacote instala
 # mas o import falha em runtime, e a conferencia geografica aparece como
 # indisponivel sem dizer por que.
+#
+# build-essential saiu daqui. Todas as dependencias, inclusive as do OCR,
+# tem wheel pronta para linux — nada compila. O compilador eram uns 400 MB
+# instalados em toda imagem e em todo build, ocupando disco na VPS sem nunca
+# ser usado. O --only-binary abaixo garante que isso continue verdade: se um
+# dia faltar uma wheel, o pip recusa e diz qual, em vez de tentar compilar
+# sem ter compilador.
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        build-essential curl libgomp1 libgl1 libglib2.0-0 \
+        curl libgomp1 libgl1 libglib2.0-0 \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
@@ -23,10 +30,20 @@ WORKDIR /app
 # vem junto do OCR, e um arquivo de 79 MB e ja quebrou no meio do download
 # ("Broken pipe" aos 33 MB) num build do EasyPanel. Nao era erro do pacote, era
 # a rede — mas o build inteiro ia junto.
-ARG PIP_OPTS="--no-cache-dir --retries 10 --timeout 180"
+ARG PIP_OPTS="--no-cache-dir --retries 10 --timeout 180 --only-binary=:all:"
 
+# Estado da maquina de build, antes de instalar qualquer coisa.
+#
+# O pip nao diz o nome do que o derrubou. Quando a falha nao e de
+# empacotamento ele sai com codigo 2, que no codigo-fonte dele e literalmente
+# `except BaseException: return UNKNOWN_ERROR` — disco cheio, erro de sistema
+# de arquivos e socket morrendo fora do tratamento de rede caem todos ali,
+# com a mesma mensagem inutil. O diagnostico vai dentro do RUN do proprio
+# pip, e nao numa camada propria, porque numa camada propria o Docker o
+# cacharia: na tentativa seguinte ele apareceria como CACHED sem imprimir
+# nada, justamente quando se precisa dele.
 COPY requirements.txt .
-RUN pip install $PIP_OPTS -r requirements.txt
+RUN echo "=== maquina de build ===" ; df -h / /tmp ; head -3 /proc/meminfo ; uname -m ; pip install $PIP_OPTS -r requirements.txt
 
 # O OCR em camada separada, e por ultimo: e a parte pesada e a que mais falha.
 # Assim um novo build reaproveita tudo acima do cache e refaz so esta etapa.
