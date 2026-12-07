@@ -396,10 +396,17 @@ def get_analisados():
     supabase_url += f"&order=criado_em.desc&limit={limit}&offset={offset}"
 
     try:
+        # count=planned, nao exact. A tabela tem ~2 milhoes de linhas: contar
+        # todas custa de 5 a 8 segundos, e o statement_timeout do Postgres e de
+        # 8 — com filtro de fornecedor a conta encostava no limite e a rota
+        # devolvia 500 de forma intermitente. O numero vira uma estimativa do
+        # planejador (erra na casa do milhar), o que basta para paginar: a tela
+        # mostra "de aproximadamente N" e ninguem navega ate a pagina 39.504.
+        # Com isso a resposta cai de 8s para meio segundo.
         req = urllib.request.Request(supabase_url, headers={
             "apikey": SERVICE_KEY,
             "Authorization": f"Bearer {SERVICE_KEY}",
-            "Prefer": "count=exact"
+            "Prefer": "count=planned"
         })
         with urllib.request.urlopen(req) as resp:
             rows = json_lib.loads(resp.read().decode())

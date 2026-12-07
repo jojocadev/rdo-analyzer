@@ -87,10 +87,8 @@ _estado = {"checado_em": 0, "ok": False, "motivo": ""}
 
 
 def disponivel(forcar=False):
-    agora = time.time()
-    if not forcar and agora - _estado["checado_em"] < 120:
+    if not forcar and time.time() - _estado["checado_em"] < 120:
         return _estado["ok"]
-    _estado["checado_em"] = agora
     try:
         if _tabela_existe():
             _estado.update(ok=True, motivo="")
@@ -100,6 +98,10 @@ def disponivel(forcar=False):
                 "sql/marcacoes.sql no SQL Editor do Supabase."))
     except auditoria_db.BancoIndisponivel as e:
         _estado.update(ok=False, motivo=str(e))
+    finally:
+        # Depois da checagem, nunca antes — mesma corrida descrita em
+        # auditoria_db.disponivel().
+        _estado["checado_em"] = time.time()
     return _estado["ok"]
 
 

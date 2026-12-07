@@ -115,13 +115,25 @@ def _tabelas_existem():
 def disponivel(forcar=False):
     """
     Diz se da para gravar agora, por qualquer um dos backends. O resultado fica
-    em cache por 30 s para a tela nao ir ao Supabase a cada clique.
+    em cache por _VALIDADE_CHECAGEM segundos para a tela nao ir ao Supabase a
+    cada clique.
     """
-    agora = time.time()
-    if not forcar and agora - _estado["checado_em"] < _VALIDADE_CHECAGEM:
+    if not forcar and time.time() - _estado["checado_em"] < _VALIDADE_CHECAGEM:
         return _estado["ok"]
+    try:
+        return _checar()
+    finally:
+        # O carimbo do cache so e gravado quando a checagem termina. Grava-lo
+        # na entrada abria uma corrida: a tarefa de fundo do arranque chama
+        # disponivel(forcar=True), que marcava o horario e so entao passava
+        # alguns segundos falando com o Supabase. Qualquer chamada que
+        # chegasse nesse intervalo via um carimbo fresco, concluia que o cache
+        # valia e recebia o `ok` que ainda era o padrao — False. O painel
+        # nascia dizendo que isto estava fora do banco sem estar.
+        _estado["checado_em"] = time.time()
 
-    _estado["checado_em"] = agora
+
+def _checar():
     if not SERVICE_KEY:
         _estado.update(ok=False, backend="",
                        motivo="SUPABASE_SERVICE_KEY não está definida.")

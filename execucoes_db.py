@@ -30,10 +30,8 @@ _estado = {"checado_em": 0, "ok": False, "motivo": ""}
 
 
 def disponivel(forcar=False):
-    agora = time.time()
-    if not forcar and agora - _estado["checado_em"] < 120:
+    if not forcar and time.time() - _estado["checado_em"] < 120:
         return _estado["ok"]
-    _estado["checado_em"] = agora
     try:
         for t in (TABELA, TABELA_GRUPOS):
             auditoria_db._chamar(
@@ -44,6 +42,10 @@ def disponivel(forcar=False):
         _estado.update(ok=False, motivo=(
             "As tabelas do histórico ainda não existem. Rode sql/execucoes.sql "
             "no SQL Editor do Supabase." if falta else str(e)))
+    finally:
+        # Depois da checagem, nunca antes — mesma corrida descrita em
+        # auditoria_db.disponivel().
+        _estado["checado_em"] = time.time()
     return _estado["ok"]
 
 
