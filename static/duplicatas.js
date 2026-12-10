@@ -47,12 +47,17 @@ document.addEventListener('DOMContentLoaded', async () => {
     };
 
     await passo('eventos', ligarEventos);
+
+    // Os motivos vêm ANTES da tabela. rotuloMotivo() e rotuloValidacao() caem
+    // no código cru quando a lista ainda não chegou — a tela mostrava
+    // "falha_montagem" em vez de "Falha de montagem RDO" até alguém recarregar
+    // — e são eles também que preenchem os seletores dos modais.
+    await passo('motivos', carregarMotivos);
+
     await passo('execuções', carregarExecucoes);
     if (runAtual) await passo('tabela', () => carregar(1));
     await passo('geolocalização', retomarGeo);
     await passo('persistência', conferirPersistencia);
-    await passo('motivos', carregarMotivos);
-    await passo('fechamentos', carregarFechamentos);
 });
 
 function ligarEventos() {
@@ -255,7 +260,21 @@ async function carregar(pagina) {
             return;
         }
 
-        if (EH_AUDITORIA) await carregarDocumentos();
+        // Documentos E fechamentos antes de desenhar. Os dois alimentam a
+        // coluna de documentação: sem o mapa de fechamentos em mãos,
+        // botaoFechar() não encontra nada e desenha "Fechar montagem" para
+        // escola que já está fechada.
+        //
+        // Era o que acontecia: os fechamentos eram buscados só no fim da
+        // inicialização, depois que a tabela já tinha sido desenhada. Abrir a
+        // tela mostrava tudo como pendente; fechar a primeira escola disparava
+        // o redesenho e aí TODAS as já fechadas apareciam de uma vez. Um bug
+        // só, com dois sintomas que pareciam dois.
+        //
+        // Em paralelo porque são independentes: um não espera o outro.
+        if (EH_AUDITORIA) {
+            await Promise.all([carregarDocumentos(), carregarFechamentos()]);
+        }
         renderInfo(d);
         renderCards(d);
         renderBarras(d);
@@ -738,7 +757,7 @@ function abrirModalFechamento(inep, parId) {
             if (!r.ok) throw new Error(d.error || 'falha ao fechar');
             if (d.aviso) avisarErro(d.aviso);
             else avisar(`Montagem do INEP ${inep} fechada.`);
-            await carregarFechamentos();
+            // carregar() rebusca os fechamentos antes de desenhar.
             carregar(paginaAtual);
         } catch (e) {
             avisarErro('Não foi possível fechar: ' + e.message);

@@ -1,0 +1,563 @@
+{
+ "envios": {
+  "envios": [
+   {
+    "envio_id": "aud_20260101_000000",
+    "criado_em": "2026-01-01 00:00:00",
+    "resumo": {
+     "pares": 1,
+     "escolas": 2
+    },
+    "fase": "5"
+   }
+  ]
+ },
+ "detalhe": {
+  "envio": {
+   "autor": null,
+   "criado_em": "2026-10-30T12:47:34+00:00",
+   "envio_id": "aud_20261030_124734",
+   "fase": "5",
+   "observacao": "RDO de auditoria BONIN com imagens duplicadas providenciar o ajuste dos RDO. Resolver duplicidade.",
+   "registrado_em": "2026-10-30T12:47:34.939143+00:00",
+   "resumo": {
+    "escolas": 36,
+    "fornecedores": [
+     "LOTUS ICT",
+     "LOTUS ICT EMPREENDIMENTOS S.A. (Filial SP)",
+     "MAM INFORMATICA",
+     "MAMTECH TECNOLOGIA E SERVICOS S.A.",
+     "MEGA INFRA SOLUCOES EM INFRAESTRUTURA LTDA (Filial SP)",
+     "NUH! DIGITAL",
+     "ST1 INTERNET"
+    ],
+    "fotos_camera": 0,
+    "imagens": 29,
+    "ineps": [
+     15050122,
+     15050645,
+     15056236,
+     15056570,
+     15086054,
+     15086550,
+     21070342,
+     21072485,
+     21077134,
+     21081158,
+     21101728,
+     21102406,
+     21130191,
+     21205469,
+     21253692,
+     21269173,
+     21279004,
+     21286868,
+     21287937,
+     21565660,
+     26067935,
+     26068052,
+     32039573,
+     32083610,
+     35061876,
+     35070075,
+     35082806,
+     35082818,
+     35437256,
+     35448059,
+     43038794,
+     43093574,
+     43106072,
+     43106943,
+     43107141,
+     43169252
+    ],
+    "mesmo_pdf": 0,
+    "pares": 18,
+    "pdf_divergente": 0,
+    "ufs": [
+     "ES",
+     "MA",
+     "PA",
+     "PE",
+     "RS",
+     "SP"
+    ]
+   },
+   "run_id": "fase5_todos_20261027_144554",
+   "status": "enviado"
+  },
+  "limit": 3,
+  "opcoes": {
+   "fornecedores": [
+    "LOTUS ICT",
+    "LOTUS ICT EMPREENDIMENTOS S.A. (Filial SP)",
+    "MAM INFORMATICA",
+    "MAMTECH TECNOLOGIA E SERVICOS S.A.",
+    "MEGA INFRA SOLUCOES EM INFRAESTRUTURA LTDA (Filial SP)",
+    "NUH! DIGITAL",
+    "ST1 INTERNET"
+   ],
+   "municipios": [
+    "ALTO ALEGRE DO PINDARÉ",
+    "BOM JARDIM",
+    "BONITO",
+    "CUMARU",
+    "DIADEMA",
+    "GRAÇA ARANHA",
+    "MARACANÃ",
+    "OSÓRIO",
+    "PAÇO DO LUMIAR",
+    "PORTO ALEGRE",
+    "SANTO ANDRÉ",
+    "SÃO BERNARDO DO CAMPO",
+    "SÃO LUÍS",
+    "SÃO ROBERTO",
+    "TUFILÂNDIA",
+    "TURILÂNDIA",
+    "VILA VELHA"
+   ],
+   "ufs": [
+    "ES",
+    "MA",
+    "PA",
+    "PE",
+    "RS",
+    "SP"
+   ]
+  },
+  "page": 1,
+  "pares": [
+   {
+    "auditoria_concluida": true,
+    "classes": [
+     "foto"
+    ],
+    "com_coordenada": 0,
+    "correcao_codigo": "",
+    "correcao_inep": null,
+    "correcao_obs": "",
+    "corrigido_em": "",
+    "distancia_max_m": 0,
+    "documentos": [
+     {
+      "arquivo_nome": "15056236 - PA - BONITO - E M E F PEDRO RODRIGUES FARIAS - TAC.pdf",
+      "arquivo_path": "aud_20261030_124734/15056236/20261112_201027_15056236_-_PA_-_BONITO_-_E_M_E_F_PEDRO_RODRIGUES_FARIAS_-_TAC.pdf",
+      "bucket": "auditoria-docs",
+      "criado_em": "2026-11-12T20:10:27+00:00",
+      "doc_id": "aud_20261030_124734_15056236_20261112_201027",
+      "enviado_por": null,
+      "envio_id": "aud_20261030_124734",
+      "inep": 15056236,
+      "lado": "escola_a",
+      "observacao": null,
+      "par_id": "15056236x15056570",
+      "sha256": "2c8881bbdfc5bc051e227d4ecb5012d9c0cbfb2981ac6fe8d868d23770dc2723",
+      "tamanho_bytes": 4930894,
+      "tipo_mime": "application/pdf",
+      "validacao_codigo": null,
+      "validacao_obs": null
+     },
+     {
+      "arquivo_nome": "15056570 - PA - BONITO - E M E F RAIMUNDO VENANCIO FARIAS - TAC.pdf",
+      "arquivo_path": "aud_20261030_124734/15056570/20261112_200954_15056570_-_PA_-_BONITO_-_E_M_E_F_RAIMUNDO_VENANCIO_FARIAS_-_TAC.pdf",
+      "bucket": "auditoria-docs",
+      "criado_em": "2026-11-12T20:09:54+00:00",
+      "doc_id": "aud_20261030_124734_15056570_20261112_200954",
+      "enviado_por": null,
+      "envio_id": "aud_20261030_124734",
+      "inep": 15056570,
+      "lado": "escola_b",
+      "observacao": null,
+      "par_id": "15056236x15056570",
+      "sha256": "6b01dc239b7ad7d7ae8ebfaec1a54d18df8b6d3e0dd34d9766905107a60860a3",
+      "tamanho_bytes": 7982659,
+      "tipo_mime": "application/pdf",
+      "validacao_codigo": null,
+      "validacao_obs": null
+     }
+    ],
+    "escola_a": {
+     "escola": "ESCOLA ALFA",
+     "fase": "",
+     "fornecedor": "FORNECEDOR X",
+     "inep": 11111111,
+     "municipio": "CIDADE",
+     "uf": "XX"
+    },
+    "escola_b": {
+     "escola": "ESCOLA BETA",
+     "fase": "",
+     "fornecedor": "FORNECEDOR X",
+     "inep": 22222222,
+     "municipio": "CIDADE",
+     "uf": "XX"
+    },
+    "falso_positivo": false,
+    "fechamento": {
+     "doc_id": "aud_20261030_124734_15056236_20261112_201027",
+     "envio_id": "aud_20261030_124734",
+     "fechado_em": "2026-12-10T18:54:27+00:00",
+     "fechado_por": null,
+     "inep": 15056236,
+     "par_id": "15056236x15056570",
+     "validacao_codigo": "falha_montagem",
+     "validacao_obs": null
+    },
+    "fora_do_raio": 0,
+    "fornecedores": [
+     "ST1 INTERNET"
+    ],
+    "grupos": [
+     "G00037",
+     "G00080",
+     "G00243"
+    ],
+    "imagens": [
+     {
+      "altura": null,
+      "classe": "foto",
+      "classe_rotulo": "Foto de vistoria",
+      "evidencia": true,
+      "exata": true,
+      "foto_camera": false,
+      "grupo_id": "G00037",
+      "largura": null,
+      "pagina_a": 7,
+      "pagina_b": 7,
+      "sha256": "e5d08de1047857166fe7cbc55d4118c47092495cc3daaa454ec2ad5333262b92",
+      "thumb_a": "x.jpg",
+      "thumb_b": "x.jpg",
+      "tipo": "Exata (100%)"
+     },
+     {
+      "altura": null,
+      "classe": "foto",
+      "classe_rotulo": "Foto de vistoria",
+      "evidencia": true,
+      "exata": true,
+      "foto_camera": false,
+      "grupo_id": "G00080",
+      "largura": null,
+      "pagina_a": 7,
+      "pagina_b": 7,
+      "sha256": "08a108f59bc512ed4330a87bbec197ced97ee12a20b11319c9184ad8be37e711",
+      "thumb_a": "x.jpg",
+      "thumb_b": "x.jpg",
+      "tipo": "Exata (100%)"
+     },
+     {
+      "altura": null,
+      "classe": "foto",
+      "classe_rotulo": "Foto de vistoria",
+      "evidencia": true,
+      "exata": true,
+      "foto_camera": false,
+      "grupo_id": "G00243",
+      "largura": null,
+      "pagina_a": 6,
+      "pagina_b": 6,
+      "sha256": "7335cd8a8f2c9662dfca8ac26d2f5caf747c6824ffc7b1fddfd7e0ab678fc3a3",
+      "thumb_a": "x.jpg",
+      "thumb_b": "x.jpg",
+      "tipo": "Exata (100%)"
+     }
+    ],
+    "ja_encaminhado": true,
+    "mae_filho": false,
+    "marcado_em": "",
+    "mesma_uf": true,
+    "mesmo_municipio": true,
+    "mesmo_pdf": false,
+    "motivo": "",
+    "motivo_codigo": "",
+    "par_id": "11111111x22222222",
+    "pdf_divergente": false,
+    "pdfs_a": [
+     {
+      "geo": null,
+      "inep_divergente": false,
+      "inep_no_nome": 15056236,
+      "paginas": [
+       6,
+       7
+      ],
+      "pdf_filename": "rdo.pdf",
+      "pdf_url": "http://exemplo/rdo.pdf"
+     }
+    ],
+    "pdfs_b": [
+     {
+      "geo": null,
+      "inep_divergente": false,
+      "inep_no_nome": 15056570,
+      "paginas": [
+       6,
+       7
+      ],
+      "pdf_filename": "rdo.pdf",
+      "pdf_url": "http://exemplo/rdo.pdf"
+     }
+    ],
+    "qtd_documentos": 2,
+    "qtd_evidencias": 3,
+    "qtd_exatas": 3,
+    "qtd_fotos_camera": 0,
+    "qtd_imagens": 3,
+    "qtd_indefinidas": 0,
+    "rdo_corrigido": false,
+    "reapareceu_em": "",
+    "so_material_comum": false,
+    "todas_exatas": true
+   }
+  ],
+  "resumo": {
+   "auditoria_concluidas": 18,
+   "com_documento": 18,
+   "escolas": 36,
+   "evidencias": 28,
+   "exatas": 29,
+   "falsos_positivos": 0,
+   "fora_do_raio": 0,
+   "fotos_camera": 0,
+   "imagens": 29,
+   "ja_encaminhados": 18,
+   "mae_filho": 0,
+   "mesmo_municipio": 13,
+   "mesmo_pdf": 0,
+   "pares": 18,
+   "pdf_divergente": 0,
+   "pendentes": 18,
+   "por_fornecedor": [
+    {
+     "nome": "ST1 INTERNET",
+     "valor": 10
+    },
+    {
+     "nome": "MAM INFORMATICA",
+     "valor": 3
+    },
+    {
+     "nome": "MAMTECH TECNOLOGIA E SERVICOS S.A.",
+     "valor": 3
+    },
+    {
+     "nome": "MEGA INFRA SOLUCOES EM INFRAESTRUTURA LTDA (Filial SP)",
+     "valor": 3
+    },
+    {
+     "nome": "LOTUS ICT",
+     "valor": 1
+    },
+    {
+     "nome": "LOTUS ICT EMPREENDIMENTOS S.A. (Filial SP)",
+     "valor": 1
+    },
+    {
+     "nome": "NUH! DIGITAL",
+     "valor": 1
+    }
+   ],
+   "por_uf": [
+    {
+     "nome": "MA",
+     "valor": 14
+    },
+    {
+     "nome": "PA",
+     "valor": 6
+    },
+    {
+     "nome": "RS",
+     "valor": 6
+    },
+    {
+     "nome": "SP",
+     "valor": 6
+    },
+    {
+     "nome": "PE",
+     "valor": 2
+    },
+    {
+     "nome": "ES",
+     "valor": 2
+    }
+   ],
+   "rdo_corrigidos": 0,
+   "reapareceram": 0,
+   "so_material_comum": 0
+  },
+  "resumo_geral": {
+   "auditoria_concluidas": 18,
+   "com_documento": 18,
+   "escolas": 36,
+   "evidencias": 28,
+   "exatas": 29,
+   "falsos_positivos": 0,
+   "fora_do_raio": 0,
+   "fotos_camera": 0,
+   "imagens": 29,
+   "ja_encaminhados": 18,
+   "mae_filho": 0,
+   "mesmo_municipio": 13,
+   "mesmo_pdf": 0,
+   "pares": 18,
+   "pdf_divergente": 0,
+   "pendentes": 18,
+   "por_fornecedor": [
+    {
+     "nome": "ST1 INTERNET",
+     "valor": 10
+    },
+    {
+     "nome": "MAM INFORMATICA",
+     "valor": 3
+    },
+    {
+     "nome": "MAMTECH TECNOLOGIA E SERVICOS S.A.",
+     "valor": 3
+    },
+    {
+     "nome": "MEGA INFRA SOLUCOES EM INFRAESTRUTURA LTDA (Filial SP)",
+     "valor": 3
+    },
+    {
+     "nome": "LOTUS ICT",
+     "valor": 1
+    },
+    {
+     "nome": "LOTUS ICT EMPREENDIMENTOS S.A. (Filial SP)",
+     "valor": 1
+    },
+    {
+     "nome": "NUH! DIGITAL",
+     "valor": 1
+    }
+   ],
+   "por_uf": [
+    {
+     "nome": "MA",
+     "valor": 14
+    },
+    {
+     "nome": "PA",
+     "valor": 6
+    },
+    {
+     "nome": "RS",
+     "valor": 6
+    },
+    {
+     "nome": "SP",
+     "valor": 6
+    },
+    {
+     "nome": "PE",
+     "valor": 2
+    },
+    {
+     "nome": "ES",
+     "valor": 2
+    }
+   ],
+   "rdo_corrigidos": 0,
+   "reapareceram": 0,
+   "so_material_comum": 0
+  },
+  "run": {
+   "criterio": "envio aud_20261030_124734 · origem fase5_todos_20261027_144554",
+   "fase": "5",
+   "fornecedor": "",
+   "iniciado_em": "2026-10-30T12:47:34+00:00"
+  },
+  "total": 1
+ },
+ "fechamentos": {
+  "fechamentos": [
+   {
+    "inep": 11111111,
+    "fechado_em": "2026-01-02 10:00:00",
+    "validacao_codigo": "falha_montagem",
+    "validacao_obs": ""
+   }
+  ]
+ },
+ "documentos": {
+  "por_inep": {
+   "11111111": [
+    {
+     "doc_id": "d1",
+     "arquivo_nome": "parecer.pdf",
+     "arquivo_path": "a/parecer.pdf"
+    }
+   ],
+   "22222222": [
+    {
+     "doc_id": "d2",
+     "arquivo_nome": "parecer.pdf",
+     "arquivo_path": "b/parecer.pdf"
+    }
+   ]
+  }
+ },
+ "motivos": {
+  "motivos": [
+   {
+    "codigo": "mesma_escola",
+    "rotulo": "Mesma escola com dois INEPs"
+   },
+   {
+    "codigo": "material_comum",
+    "rotulo": "Imagem é material padrão do fornecedor"
+   },
+   {
+    "codigo": "equipamento_igual",
+    "rotulo": "Equipamento igual, fotos diferentes"
+   },
+   {
+    "codigo": "erro_sistema",
+    "rotulo": "Erro do sistema de comparação"
+   },
+   {
+    "codigo": "conferido_ok",
+    "rotulo": "Conferido: fotos realmente distintas"
+   },
+   {
+    "codigo": "outro",
+    "rotulo": "Outro"
+   }
+  ],
+  "validacoes": [
+   {
+    "codigo": "falha_montagem",
+    "rotulo": "Falha de montagem RDO"
+   },
+   {
+    "codigo": "fisicos_divergentes",
+    "rotulo": "Fotos duplicadas (físicos divergentes)"
+   },
+   {
+    "codigo": "tecnologia_divergente",
+    "rotulo": "Fotos duplicadas (tecnologia divergente)"
+   },
+   {
+    "codigo": "outros",
+    "rotulo": "Outros"
+   }
+  ],
+  "validacoes_fechamento": [
+   {
+    "codigo": "falha_montagem",
+    "rotulo": "Falha de montagem RDO"
+   },
+   {
+    "codigo": "fisicos_divergentes",
+    "rotulo": "Fotos duplicadas (físicos divergentes)"
+   },
+   {
+    "codigo": "tecnologia_divergente",
+    "rotulo": "Fotos duplicadas (tecnologia divergente)"
+   }
+  ]
+ }
+}
