@@ -1113,13 +1113,35 @@ def painel_marcar_falso_positivo(run_id):
         return jsonify({"error": f"Validação '{correcao}' não é uma opção "
                                  f"válida."}), 400
 
+    # A tela de auditoria manda o envio_id onde esta rota espera o run_id da
+    # execução. As duas telas compartilham o mesmo JS, e nela `runAtual` é o
+    # envio — não a execução que o originou.
+    #
+    # Sem traduzir aqui, a marcação era gravada sob o envio_id e lida sob o
+    # run_id: o auditor marcava, recebia 200, a tela recarregava e a marca
+    # tinha sumido. Gravação e leitura em lugares diferentes, sem erro nenhum
+    # no caminho — por isso parecia que "marca e some".
+    #
+    # A tradução fica no servidor, e não no JS, porque o navegador de quem já
+    # estava com a página aberta continua enviando o endereço antigo.
+    import auditoria as mod_auditoria
+    envio_pares = None
+    if mod_auditoria.eh_envio(run_id):
+        envio = mod_auditoria.carregar_envio(run_id)
+        if envio is None:
+            return jsonify({"error": f"Envio '{run_id}' não encontrado."}), 404
+        _envio, envio_pares = mod_auditoria.pares_do_envio(run_id)
+        run_id = envio.get("run_id") or run_id
+
     # Os INEPs entram na linha para dar para consultar a marcação sem cruzar
     # com o histórico da execução, que vive em disco.
     inep_a = inep_b = None
-    _meta, pares = _obter_pares(run_id)
-    for p in (pares or []):
-        if p["par_id"] == par_id:
-            inep_a, inep_b = p["escola_a"]["inep"], p["escola_b"]["inep"]
+    if envio_pares is None:
+        _meta, envio_pares = _obter_pares(run_id)
+    for p in (envio_pares or []):
+        if p.get("par_id") == par_id:
+            inep_a = (p.get("escola_a") or {}).get("inep")
+            inep_b = (p.get("escola_b") or {}).get("inep")
             break
 
     try:

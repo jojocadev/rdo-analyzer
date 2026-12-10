@@ -36,8 +36,18 @@ def _caminho(envio_id):
     return os.path.join(DIR_AUDITORIA, f"{envio_id}.json")
 
 
+# Prefixo do identificador de envio. Exportado porque app.py precisa
+# distinguir um envio de uma execucao: as duas telas compartilham o mesmo JS e
+# a de auditoria manda o envio_id onde a rota de marcacao espera o run_id.
+PREFIXO_ENVIO = "aud_"
+
+
 def novo_id():
-    return "aud_" + time.strftime("%Y%m%d_%H%M%S")
+    return PREFIXO_ENVIO + time.strftime("%Y%m%d_%H%M%S")
+
+
+def eh_envio(identificador):
+    return str(identificador or "").startswith(PREFIXO_ENVIO)
 
 
 def criar_envio(run_id, par_ids, observacao="", autor=""):
@@ -198,21 +208,36 @@ def pares_do_envio(envio_id):
     if envio is None:
         return None, []
 
+    run_id = envio.get("run_id", "")
+
+    # As fontes 1 e 2 devolvem o par exatamente como ele era quando o envio foi
+    # criado — e e disso que precisamos para o CONTEUDO: a evidencia da
+    # fiscalizacao nao pode mudar debaixo de quem audita.
+    #
+    # Mas o snapshot tambem congelava o ESTADO, e isso era um defeito. Marcacao,
+    # fechamento da montagem e documento anexado sao todos posteriores ao
+    # snapshot: no instante em que ele foi tirado, nenhum existia. O auditor
+    # fechava a montagem, a tela recarregava do snapshot e tudo reaparecia como
+    # nao marcado. A gravacao sempre funcionou; o que falhava era so a leitura.
+    # Por isso o estado vivo e aplicado por cima, em qualquer uma das fontes.
+    pares = []
     if auditoria_db.disponivel():
         try:
-            pares = auditoria_db.pares_do_envio(envio_id)
-            if pares:
-                return envio, pares
+            pares = auditoria_db.pares_do_envio(envio_id) or []
         except auditoria_db.BancoIndisponivel:
-            pass
+            pares = []
 
-    if envio.get("pares"):
-        return envio, envio["pares"]
+    if not pares and envio.get("pares"):
+        pares = envio["pares"]
 
-    _meta, todos = pares_duplicatas.montar_pares(envio.get("run_id", ""))
-    por_id = {p["par_id"]: p for p in todos}
-    pares = [por_id[pid] for pid in envio.get("par_ids", []) if pid in por_id]
-    return envio, pares
+    if not pares:
+        # Fonte 3: remontagem. Ja sai com o estado vivo aplicado, entao nao
+        # precisa passar de novo.
+        _meta, todos = pares_duplicatas.montar_pares(run_id)
+        por_id = {p["par_id"]: p for p in todos}
+        return envio, [por_id[pid] for pid in envio.get("par_ids", []) if pid in por_id]
+
+    return envio, pares_duplicatas.aplicar_estado_vivo(pares, run_id)
 
 
 # --------------------------------------------------------------------------- #

@@ -273,21 +273,6 @@ def montar_pares(run_id):
                     "paginas": set(),
                 })["paginas"].add(m.get("pagina"))
 
-    # Marcacoes da triagem: banco primeiro, com o arquivo antigo de falso
-    # positivo entrando como base para nao perder o que ja foi julgado antes de
-    # as marcacoes irem para o Supabase.
-    marcas = {k: dict(v) for k, v in ler_marcas(run_id).items()}
-    for par_id, marca in marcacoes.ler(run_id).items():
-        marcas.setdefault(par_id, {}).update(marca)
-
-    ineps_enviados, pares_enviados = marcacoes.ineps_encaminhados()
-
-    # O que a auditoria ja fechou e o que ela anexou. Importado aqui dentro
-    # porque auditoria importa este modulo: no topo faria ciclo.
-    import auditoria as mod_auditoria
-    concluidos = mod_auditoria.ineps_concluidos()
-    docs_por_inep = mod_auditoria.documentos_por_inep()
-
     # O que cada imagem compartilhada E. Sem isto, assinatura digitalizada, logo
     # da operadora e print de planilha entram como "duplicata" — eles circulam
     # dentro de um mesmo fornecedor por procedimento, e o filtro por fornecedor
@@ -346,6 +331,61 @@ def montar_pares(run_id):
         par["mesmo_pdf"] = bool(
             {p["pdf_url"] for p in par["pdfs_a"]} & {p["pdf_url"] for p in par["pdfs_b"]})
 
+        lista.append(par)
+
+    aplicar_estado_vivo(lista, run_id)
+
+    # Mais foto de vistoria repetida primeiro: é o caso mais forte. Par que só
+    # compartilha material de escritório desce para o fim.
+    lista.sort(key=lambda p: (p["qtd_evidencias"], p["qtd_imagens"]), reverse=True)
+    return meta, lista
+
+
+# --------------------------------------------------------------------------- #
+# Filtros
+# --------------------------------------------------------------------------- #
+
+def aplicar_estado_vivo(pares, run_id=""):
+    """
+    Escreve em cada par o estado que muda DEPOIS que ele foi montado.
+
+    Existe separada de `montar_pares` por causa da tela de auditoria. Ela nao
+    remonta os pares: le um snapshot congelado no instante em que o envio foi
+    criado. Congelar o CONTEUDO do par e proposital — ele e a evidencia da
+    fiscalizacao e nao pode mudar debaixo de quem audita.
+
+    Congelar o ESTADO, nao. Marcacao, fechamento da montagem e documento sao
+    posteriores por definicao: no instante do snapshot nenhum deles existia.
+    Com o estado congelado junto, o auditor fechava a montagem, a tela recarrega
+    do snapshot e tudo voltava a aparecer como nao marcado. O trabalho era
+    gravado — as 161 linhas estavam na tabela — mas sumia da tela.
+
+    Altera os dicts no lugar e devolve a propria lista, por conveniencia.
+    """
+    # Importado aqui dentro porque auditoria importa este modulo: no topo
+    # faria ciclo.
+    import auditoria as mod_auditoria
+
+    # Marcacoes da triagem: banco primeiro, com o arquivo antigo de falso
+    # positivo entrando como base para nao perder o que ja foi julgado antes de
+    # as marcacoes irem para o Supabase.
+    marcas = {k: dict(v) for k, v in ler_marcas(run_id).items()}
+    for par_id, marca in marcacoes.ler(run_id).items():
+        marcas.setdefault(par_id, {}).update(marca)
+
+    ineps_enviados, pares_enviados = marcacoes.ineps_encaminhados()
+    concluidos = mod_auditoria.ineps_concluidos()
+    docs_por_inep = mod_auditoria.documentos_por_inep()
+
+    for par in pares:
+        # O snapshot da auditoria e um par antigo: pode nao ter os campos que
+        # o painel passou a montar depois. Sem o get com padrao, um envio de
+        # outubro derrubaria a tela com KeyError.
+        if not isinstance(par, dict) or "par_id" not in par:
+            continue
+        esc_a = par.get("escola_a") or {}
+        esc_b = par.get("escola_b") or {}
+
         marca = marcas.get(par["par_id"]) or {}
         par["falso_positivo"] = bool(marca.get("falso_positivo"))
         par["marcado_em"] = marca.get("marcado_em") or marca.get("atualizado_em") or ""
@@ -357,8 +397,8 @@ def montar_pares(run_id):
         par["mae_filho"] = bool(marca.get("mae_filho"))
         par["ja_encaminhado"] = bool(
             par["par_id"] in pares_enviados
-            or par["escola_a"]["inep"] in ineps_enviados
-            or par["escola_b"]["inep"] in ineps_enviados)
+            or esc_a.get("inep") in ineps_enviados
+            or esc_b.get("inep") in ineps_enviados)
 
         # RDO corrigido: a duplicata existiu e foi resolvida. Estado proprio,
         # independente de falso positivo e de mae/filho.
@@ -372,31 +412,21 @@ def montar_pares(run_id):
 
         # Auditoria concluida: o auditor fechou a montagem. NAO liga o toggle
         # de RDO corrigido — um e fato do processo, o outro e julgamento.
-        fechamentos = [concluidos.get(par[lado]["inep"])
-                       for lado in ("escola_a", "escola_b")]
+        fechamentos = [concluidos.get(e.get("inep")) for e in (esc_a, esc_b)]
         fechamentos = [f for f in fechamentos if f]
         par["auditoria_concluida"] = bool(fechamentos)
         par["fechamento"] = fechamentos[0] if fechamentos else None
 
         # Documentos que a auditoria anexou para qualquer das duas escolas.
         docs = []
-        for lado in ("escola_a", "escola_b"):
-            for d in docs_por_inep.get(par[lado]["inep"], []):
+        for lado, esc in (("escola_a", esc_a), ("escola_b", esc_b)):
+            for d in docs_por_inep.get(esc.get("inep"), []):
                 docs.append({**d, "lado": lado})
         par["documentos"] = docs
         par["qtd_documentos"] = len(docs)
 
-        lista.append(par)
+    return pares
 
-    # Mais foto de vistoria repetida primeiro: é o caso mais forte. Par que só
-    # compartilha material de escritório desce para o fim.
-    lista.sort(key=lambda p: (p["qtd_evidencias"], p["qtd_imagens"]), reverse=True)
-    return meta, lista
-
-
-# --------------------------------------------------------------------------- #
-# Filtros
-# --------------------------------------------------------------------------- #
 
 def _texto_do_par(par):
     """Todo o texto pesquisável de um par, em minúsculas."""
