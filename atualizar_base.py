@@ -171,6 +171,9 @@ def main():
                     help="Nao grava nada; so relata o diff")
     ap.add_argument("--tudo", dest="so_mudancas", action="store_false", default=True,
                     help="Envia todas as linhas do CSV, nao so as que mudaram")
+    ap.add_argument("--backup-dir", default=BASE_DIR,
+                    help="Onde gravar o backup da tabela antes de escrever. "
+                         "O C: vive cheio; aponte para outro disco (ex.: D:/backups_rdo).")
     args = ap.parse_args()
 
     print("=" * 70)
@@ -183,10 +186,17 @@ def main():
     por_inep = {r["inep"]: r for r in atuais if r.get("inep")}
     print(f"    {len(atuais)} linhas no banco ({len(por_inep)} INEPs distintos)")
 
-    bkp = os.path.join(BASE_DIR, f"backup_escolas_{time.strftime('%Y%m%d_%H%M%S')}.json")
+    # O backup vem ANTES de qualquer escrita: e o unico caminho de volta se a
+    # gravacao sair errada. Se nao der para salvar, nao seguimos adiante.
+    os.makedirs(args.backup_dir, exist_ok=True)
+    bkp = os.path.join(args.backup_dir,
+                       f"backup_escolas_{time.strftime('%Y%m%d_%H%M%S')}.json")
     with open(bkp, "w", encoding="utf-8") as fh:
         json.dump(atuais, fh, ensure_ascii=False)
-    print(f"    backup salvo: {os.path.basename(bkp)}")
+    tam = os.path.getsize(bkp)
+    if tam < 1024:
+        raise SystemExit(f"ABORTADO: o backup saiu vazio ({tam} bytes): {bkp}")
+    print(f"    backup salvo: {bkp} ({tam / 1e6:.1f} MB)")
 
     # 2. CSV novo
     print("\n>>> [2/4] Lendo o CSV novo...")
